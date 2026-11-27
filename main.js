@@ -192,7 +192,9 @@ function rescan() {
 }
 
 function watchFolders() {
-  const dirs = [app.getPath('desktop'), path.join(process.env.PUBLIC || 'C:\\Users\\Public', 'Desktop'), ...shortcutFolders()];
+  const desk = readConfig().scanDesktop !== false
+    ? [app.getPath('desktop'), path.join(process.env.PUBLIC || 'C:\\Users\\Public', 'Desktop')] : [];
+  const dirs = [...desk, ...shortcutFolders()];
   let t;
   for (const d of new Set(dirs)) {
     try {

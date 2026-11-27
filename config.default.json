@@ -1,5 +1,6 @@
 {
   "shortcutFolders": [],
+  "scanDesktop": true,
   "scanLaunchers": true,
   "display": "primary",
   "exclude": [],

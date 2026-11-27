@@ -96,7 +96,8 @@ with `Alt+F4` only hides it; it keeps running in the tray.
 ## Where your games come from
 
 1. **Shortcuts** (`.lnk` / `.url`) on your desktop, on the shared Public desktop, and in any folders
-   listed under `shortcutFolders` (for example a `Games` folder on your desktop).
+   listed under `shortcutFolders` (for example a `Games` folder on your desktop). Set
+   `"scanDesktop": false` to skip the desktop itself.
 2. **Launchers** (turn off with `"scanLaunchers": false`):
    - **Steam:** every Steam library folder
    - **Epic Games:** installed games (not engines or plugins)
@@ -119,6 +120,10 @@ settings file**. Changes apply on the next refresh or restart. Everything is opt
 {
   // Extra folders of game shortcuts. %DESKTOP% and other %VARIABLES% work.
   "shortcutFolders": ["%DESKTOP%\\Games"],
+
+  // Also read shortcuts lying directly on your desktop. Set to false (with scanLaunchers false)
+  // to use only the folders above.
+  "scanDesktop": true,
 
   // Also list games installed through Steam, Epic, Ubisoft Connect and Xbox.
   "scanLaunchers": true,

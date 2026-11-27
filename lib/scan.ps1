@@ -1,12 +1,13 @@
 # Lists desktop shortcuts and (optionally) games installed through Steam, Epic,
 # Ubisoft Connect and Xbox / Game Pass. Prints one JSON object. Read-only.
-param([int]$ScanLaunchers = 1, [string]$ExtraFolders = '')
+param([int]$ScanLaunchers = 1, [int]$ScanDesktop = 1, [string]$ExtraFolders = '')
 $ErrorActionPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 
 # ---- desktop shortcuts (+ extra folders such as Desktop\Games, separated by |) ----
 $extra = @($ExtraFolders -split '\|' | Where-Object { $_ -and (Test-Path -LiteralPath $_) })
-$dirs = @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('CommonDesktopDirectory')) + $extra |
+$desk = if ($ScanDesktop) { @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('CommonDesktopDirectory')) } else { @() }
+$dirs = @($desk) + $extra |
   Where-Object { $_ } | Select-Object -Unique
 $sh = New-Object -ComObject WScript.Shell
 $shortcuts = foreach ($d in $dirs) {
