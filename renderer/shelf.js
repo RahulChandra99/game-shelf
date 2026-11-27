@@ -620,6 +620,10 @@
     });
   }
   {
+    const h = $('#helpBtn');
+    if (api.setup) { h.hidden = false; h.onclick = () => window.gameShelfGuide && window.gameShelfGuide.start(); }
+  }
+  {
     const t = $('#themeBtn');
     if (api.themeMenu) t.onclick = () => api.themeMenu(); else t.hidden = true;
   }
@@ -715,6 +719,7 @@
     w.classList.add('out');
     renderChips(); render();
     firstDrawn = true;
+    if (window.gameShelfGuide) window.gameShelfGuide.boot(lib);
     setTimeout(() => w.remove(), 900);
   }
 

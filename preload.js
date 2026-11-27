@@ -22,4 +22,16 @@ contextBridge.exposeInMainWorld('shelfAPI', {
   themeMenu: () => ipcRenderer.send('theme-menu'),
   hoverMenu: () => ipcRenderer.send('hover-menu'),
   onHoverSound: (cb) => ipcRenderer.on('hover-sound', (_e, id) => cb(id)),
+  setup: {
+    get: () => ipcRenderer.invoke('setup-get'),
+    chooseFolder: () => ipcRenderer.invoke('setup-choose-folder'),
+    makeGamesFolder: () => ipcRenderer.invoke('setup-make-games-folder'),
+    apply: (s) => ipcRenderer.invoke('setup-apply', s),
+    setDisplay: (id) => ipcRenderer.invoke('setup-display', id),
+    setAutostart: (on) => ipcRenderer.invoke('setup-autostart', on),
+    openFolder: (p) => ipcRenderer.invoke('setup-open-folder', p),
+    start: () => ipcRenderer.send('setup-start'),
+    done: () => ipcRenderer.send('setup-done'),
+  },
+  onShowGuide: (cb) => ipcRenderer.on('show-guide', () => cb()),
 });

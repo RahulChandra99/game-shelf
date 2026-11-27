@@ -71,6 +71,24 @@ from **Settings → Apps → Installed apps**.
 > so SmartScreen warns the first time. Click **More info → Run anyway**. You can also build the
 > installer yourself from this source code (see [Build the installer](#build-the-installer)).
 
+### First run: the setup guide
+
+The first time Game Shelf opens, a short guide walks you through it:
+
+1. **Where are your games?** Pick a folder of game shortcuts (or let it make a `Games` folder on
+   your desktop), and/or let it read game shortcuts on your desktop and games installed through
+   Steam, Epic Games, Ubisoft Connect and Xbox. It scans straight away and tells you how many it found.
+2. **Adding a game:** how to get a shortcut for any game and where to drop it.
+3. **A quick tour:** a spotlight and an arrow point at each part of the shelf (picking up a game,
+   search, filters, Arrange, themes, sounds, the desktop button and the tray icon).
+4. **Last touches:** which screen the shelf lives on, and Start with Windows.
+
+Open it again any time with the **?** button or right-click → **Setup guide**.
+
+| Where are your games? | The tour points at each part of the shelf |
+| --- | --- |
+| <img src="docs/screenshots/setup-guide.png" alt="Setup guide step: choosing a folder of game shortcuts, desktop shortcuts or launcher games"> | <img src="docs/screenshots/setup-guide-tour.png" alt="Setup guide tour: a spotlight and arrow pointing at a game case with an explanation"> |
+
 ## Run from source
 
 For developers, or to change the code. You'll need:
@@ -111,6 +129,7 @@ read or change anything on your PC.
 | Right-click a game | Play, add to Favourites, open its folder, change or reset its cover, hide it |
 | **♡ Favourite** (with a case out) | Put the game on the Favourites shelf at the top, or take it off |
 | **Arrange** button (top right) | Shelves by Platform, Genre, A–Z or Most played |
+| **?** button (top right) | The setup guide: where games come from, and a tour of the shelf |
 | Palette button (top right) | Theme: Walnut, Oak, Midnight, Neon or Glass |
 | Right-click the speaker button | Choose the hover sound (each one plays as you pick it) |
 | Right-click a game → **Genre** | Put it on a different genre shelf |

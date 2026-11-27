@@ -94,6 +94,7 @@ let scanning = null;
 let initialScanDone = false;
 let quitting = false;
 let peeking = false;
+let guiding = false; // the setup guide is open
 
 // ---------- keep the window under every other window ----------
 let SetWindowPos = null;
@@ -196,17 +197,20 @@ function rescan() {
   return scanning;
 }
 
+let watchers = [];
 function watchFolders() {
+  for (const w of watchers) { try { w.close(); } catch { /* already closed */ } }
+  watchers = [];
   const desk = readConfig().scanDesktop !== false
     ? [app.getPath('desktop'), path.join(process.env.PUBLIC || 'C:\\Users\\Public', 'Desktop')] : [];
   const dirs = [...desk, ...shortcutFolders()];
   let t;
   for (const d of new Set(dirs)) {
     try {
-      fs.watch(d, (_ev, name) => {
+      watchers.push(fs.watch(d, (_ev, name) => {
         if (name && !/\.(lnk|url)$/i.test(name)) return;
         clearTimeout(t); t = setTimeout(rescan, 1500);
-      });
+      }));
     } catch { /* folder may not exist */ }
   }
 }
@@ -235,6 +239,7 @@ function trayIcon() {
 // Shared by the tray menu and right-clicking empty space on the shelf.
 function settingsItems() {
   return [
+    { label: 'Setup guide…', click: () => showGuide() },
     { label: 'Show on screen', submenu: displayMenu() },
     { type: 'separator' },
     ...(DEMO ? [] : [
@@ -292,7 +297,7 @@ function createWindow() {
   });
   win.on('closed', () => { win = null; });
 
-  win.on('blur', () => endPeek());
+  win.on('blur', () => { if (!guiding) endPeek(); });
   win.on('close', (e) => { if (!quitting) { e.preventDefault(); hideShelf(); } });
   win.on('show', () => updateTray());
   win.on('hide', () => updateTray());
@@ -389,6 +394,20 @@ function selfTest() {
         state.viewer.closedAgain = await js(`!document.querySelector('.viewer')`);
       }
     }
+    if (process.env.GAME_SHELF_SELFTEST_GUIDE) { // walk through the setup guide, one screenshot per step
+      await js(`window.gameShelfGuide.start()`, true);
+      state.guide = [];
+      for (let i = 0; i < 20; i++) {
+        await sleep(i === 0 ? 900 : 1300);
+        const id = await js(`window.gameShelfGuide.step`);
+        if (!id) break;
+        state.guide.push(id);
+        await capture(SELFTEST.replace(/\.png$/i, `-guide-${String(i + 1).padStart(2, '0')}-${id}.png`));
+        await js(`window.gameShelfGuide.next()`, true);
+        if (id === 'sources') await sleep(2500); // scanning
+      }
+      state.guideClosed = await js(`!window.gameShelfGuide.open`);
+    }
     console.log('SELFTEST ' + JSON.stringify({ ...state, demo: DEMO, pinning: !!SetWindowPos, bounds: win.getBounds(), errors }, null, 2));
     quit();
   });
@@ -428,6 +447,18 @@ function screenshotTour() {
       await js(`document.documentElement.dataset.theme = ${JSON.stringify(id)}`);
       await sleep(500); await capture(path.join(SCREENSHOTS, `theme-${id}.png`), W);
     }
+
+    // The setup guide: choosing where games come from, then one of the arrow-pointing tour steps.
+    editConfig((c) => { c.arrange = 'platform'; c.favourites = []; });
+    await js(`document.documentElement.dataset.theme = 'walnut'`);
+    refreshPage();
+    await sleep(2000);
+    await js(`window.gameShelfGuide.start()`, true);
+    await sleep(1200); await js(`window.gameShelfGuide.next()`, true);
+    await sleep(1200); await capture(path.join(SCREENSHOTS, 'setup-guide.png'), W);
+    await js(`window.gameShelfGuide.next()`, true); // apply sources
+    await sleep(2500); await js(`window.gameShelfGuide.next()`, true);
+    await sleep(1500); await capture(path.join(SCREENSHOTS, 'setup-guide-tour.png'), W);
     console.log(`SCREENSHOTS saved to ${SCREENSHOTS}`);
     quit();
   });
@@ -437,7 +468,7 @@ function screenshotTour() {
 // The library plus the viewer's own choices: favourites, play counts and shelf arrangement.
 function withPrefs(lib) {
   const c = readConfig();
-  return { ...lib, favourites: c.favourites || [], plays: c.plays || {}, arrange: c.arrange || 'platform',
+  return { ...lib, onboarded: !!c.onboarded, favourites: c.favourites || [], plays: c.plays || {}, arrange: c.arrange || 'platform',
     genreOverride: c.genre || {}, theme: c.theme || 'walnut', hoverSound: c.hoverSound || 'shelf' };
 }
 ipcMain.handle('get-library', async () => withPrefs(initialScanDone ? library : await rescan()));
@@ -478,7 +509,71 @@ const arrangeItems = () => {
 };
 ipcMain.on('toggle-favourite', (_e, key) => toggleFavourite(key));
 ipcMain.on('arrange-menu', () => Menu.buildFromTemplate(arrangeItems()).popup({ window: win }));
-ipcMain.handle('get-info', () => ({ demo: DEMO }));
+ipcMain.handle('get-info', () => ({ demo: DEMO, noGuide: !!(SELFTEST || SCREENSHOTS) }));
+
+// ---------- setup guide (first run, or right-click → Setup guide) ----------
+function displayChoices() {
+  const primary = screen.getPrimaryDisplay();
+  const cur = targetDisplay().id;
+  return [...screen.getAllDisplays()].sort((a, b) => a.bounds.x - b.bounds.x).map((d, i) => ({
+    id: d.id === primary.id ? 'primary' : d.id,
+    label: `Screen ${i + 1}${d.id === primary.id ? ' (main)' : ''}`,
+    size: `${d.size.width}×${d.size.height}`,
+    current: d.id === cur,
+  }));
+}
+ipcMain.handle('setup-get', () => {
+  const c = readConfig();
+  return {
+    folders: (c.shortcutFolders || []).map(expandFolder),
+    scanDesktop: c.scanDesktop !== false,
+    scanLaunchers: c.scanLaunchers !== false,
+    displays: displayChoices(),
+    autostart: DEMO ? null : startsWithWindows(),
+    desktopGames: path.join(app.getPath('desktop'), 'Games'),
+    games: library.games.length,
+    demo: DEMO,
+  };
+});
+ipcMain.handle('setup-choose-folder', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Choose the folder with your game shortcuts', properties: ['openDirectory', 'createDirectory'] });
+  return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
+});
+ipcMain.handle('setup-make-games-folder', () => {
+  const p = path.join(app.getPath('desktop'), 'Games');
+  fs.mkdirSync(p, { recursive: true });
+  return p;
+});
+ipcMain.handle('setup-apply', async (_e, s) => {
+  editConfig((c) => {
+    c.shortcutFolders = [...new Set((s.folders || []).filter(Boolean))];
+    c.scanDesktop = !!s.scanDesktop;
+    c.scanLaunchers = !!s.scanLaunchers;
+  });
+  if (!DEMO) watchFolders();
+  if (scanning) await scanning; // a scan with the old settings may be running
+  const lib = await rescan();
+  return { games: lib.games.length };
+});
+ipcMain.handle('setup-display', (_e, id) => {
+  editConfig((c) => { c.display = id; });
+  fitToScreen();
+  updateTray();
+  return displayChoices();
+});
+ipcMain.handle('setup-autostart', (_e, on) => {
+  if (DEMO) return null;
+  setStartsWithWindows(!!on);
+  return startsWithWindows();
+});
+ipcMain.handle('setup-open-folder', (_e, p) => shell.openPath(p));
+ipcMain.on('setup-start', () => { guiding = true; peek(); });
+ipcMain.on('setup-done', () => {
+  guiding = false;
+  editConfig((c) => { c.onboarded = true; });
+  endPeek();
+});
+const showGuide = () => { if (!alive()) return; if (!win.isVisible()) showShelf(); win.webContents.send('show-guide'); };
 
 // ---------- launch status: watch which window comes to the front after Play ----------
 // Launchers that show up first while a game gets ready, by process name.
