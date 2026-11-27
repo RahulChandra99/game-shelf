@@ -407,3 +407,12 @@ body {
   .w-led { opacity: 1; }
   .tilt, .case .shadow, .case .label, .v-card, .v-tilt { transition-duration: .01s !important; }
 }
+
+/* favourites */
+.fav-badge {
+  position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 12px; line-height: 1; color: #fff;
+  background: #ff5d8f; box-shadow: 0 2px 8px rgba(0,0,0,.5), 0 0 12px rgba(255,93,143,.6);
+  transform: translateZ(2px); pointer-events: none;
+}
+.v-btn.fav[aria-pressed="true"] { color: #ff8fb0; border-color: rgba(255,93,143,.55); }

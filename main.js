@@ -385,12 +385,36 @@ function screenshotTour() {
 }
 
 // ---------- IPC ----------
-ipcMain.handle('get-library', async () => (initialScanDone ? library : rescan()));
+// The library plus the viewer's own choices: favourites, play counts and shelf arrangement.
+function withPrefs(lib) {
+  const c = readConfig();
+  return { ...lib, favourites: c.favourites || [], plays: c.plays || {}, arrange: c.arrange || 'platform' };
+}
+ipcMain.handle('get-library', async () => withPrefs(initialScanDone ? library : await rescan()));
+
+const ARRANGE = [['platform', 'Platform'], ['genre', 'Genre'], ['az', 'A–Z'], ['played', 'Most played']];
+const refreshPage = () => { if (win && !win.isDestroyed()) win.webContents.send('library-changed'); };
+function toggleFavourite(key) {
+  editConfig((c) => {
+    const f = new Set(c.favourites || []);
+    if (f.has(key)) f.delete(key); else f.add(key);
+    c.favourites = [...f];
+  });
+  refreshPage();
+}
+function setArrange(mode) { editConfig((c) => { c.arrange = mode; }); refreshPage(); }
+const arrangeItems = () => {
+  const cur = readConfig().arrange || 'platform';
+  return ARRANGE.map(([id, label]) => ({ label, type: 'radio', checked: cur === id, click: () => setArrange(id) }));
+};
+ipcMain.on('toggle-favourite', (_e, key) => toggleFavourite(key));
+ipcMain.on('arrange-menu', () => Menu.buildFromTemplate(arrangeItems()).popup({ window: win }));
 ipcMain.handle('get-info', () => ({ demo: DEMO }));
 
 ipcMain.handle('launch', async (_e, key) => {
   const g = library.games.find((x) => x.key === key);
   if (!g) throw new Error('That game is no longer installed');
+  editConfig((c) => { c.plays = { ...(c.plays || {}), [key]: ((c.plays || {})[key] || 0) + 1 }; });
   if (DEMO) { endPeek(); return; } // demo games are fictional: nothing to start
   if (g.file) {
     const err = await shell.openPath(g.file);
@@ -437,6 +461,10 @@ ipcMain.on('game-menu', (_e, key) => {
   Menu.buildFromTemplate([
     { label: `Play ${g.name}`, click: () => win.webContents.send('play', key) },
     {
+      label: (readConfig().favourites || []).includes(key) ? 'Remove from Favourites' : 'Add to Favourites ♥',
+      click: () => toggleFavourite(key),
+    },
+    {
       label: 'Open file location',
       enabled: !DEMO && !!(g.file || g.installDir),
       click: () => (g.file ? shell.showItemInFolder(g.file) : shell.openPath(g.installDir)),
@@ -473,6 +501,7 @@ ipcMain.on('shelf-menu', () => {
   Menu.buildFromTemplate([
     { label: 'Refresh games', enabled: !DEMO, click: () => rescan() },
     { label: 'Hide shelf (show desktop files)', click: hideShelf },
+    { label: 'Arrange shelves by', submenu: arrangeItems() },
     ...settingsItems(),
   ]).popup({ window: win });
 });

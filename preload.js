@@ -16,4 +16,6 @@ contextBridge.exposeInMainWorld('shelfAPI', {
   gameMenu: (key) => ipcRenderer.send('game-menu', key),
   shelfMenu: () => ipcRenderer.send('shelf-menu'),
   hideShelf: () => ipcRenderer.send('hide-shelf'),
+  toggleFavourite: (key) => ipcRenderer.send('toggle-favourite', key),
+  arrangeMenu: () => ipcRenderer.send('arrange-menu'),
 });

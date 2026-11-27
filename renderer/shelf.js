@@ -1,6 +1,9 @@
 (() => {
   const ACCENT = {
+    'Favourites': '#ff5d8f',
     'Recently Played': '#f5c542',
+    'Most Played': '#f5c542',
+    'Not Played Yet': '#9a8f86',
     'Steam': '#5aa9e6',
     'Epic Games': '#d8d8d8',
     'Ubisoft Connect': '#4c84ff',
@@ -25,6 +28,8 @@
     gameMenu: null,
     shelfMenu: null,
     hideShelf: null,
+    toggleFavourite: null,
+    arrangeMenu: null,
   };
 
   const noop = () => {};
@@ -46,6 +51,7 @@
   };
   const hue = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 360;
   const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+  const accentOf = (n) => ACCENT[n] || `hsl(${hue(n)}, 70%, 62%)`;
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let toastTimer;
   function toast(msg) {
@@ -115,16 +121,80 @@
       return [{ name: 'Results', games: hits }];
     }
     const out = [];
-    const recentKeys = store.get();
-    const recent = recentKeys.map((k) => lib.games.find((g) => g.key === k)).filter(Boolean);
-    if (filter === 'All' && recent.length) out.push({ name: 'Recently Played', games: recent });
-    const names = [...new Set([...(lib.shelfOrder || []), ...lib.games.map((g) => g.shelf)])];
-    for (const n of names) {
-      if (filter !== 'All' && filter !== n) continue;
-      const games = lib.games.filter((g) => g.shelf === n);
-      if (games.length) out.push({ name: n, games });
+    const mode = lib.arrange || 'platform';
+    const pool = filter === 'All' ? lib.games : lib.games.filter((g) => g.shelf === filter);
+    const byName = (a, b) => a.name.localeCompare(b.name);
+    const favs = (lib.favourites || []).map((k) => pool.find((g) => g.key === k)).filter(Boolean);
+    if (favs.length) out.push({ name: 'Favourites', games: favs });
+    const recent = store.get().map((k) => pool.find((g) => g.key === k)).filter(Boolean);
+    if (filter === 'All' && recent.length && mode !== 'played') out.push({ name: 'Recently Played', games: recent });
+
+    if (mode === 'genre') {
+      const by = new Map();
+      for (const g of pool) {
+        const n = genreOf.get(g.key) || 'Other';
+        if (!by.has(n)) by.set(n, []);
+        by.get(n).push(g);
+      }
+      [...by.entries()].sort((a, b) => (a[0] === 'Other') - (b[0] === 'Other') || b[1].length - a[1].length || a[0].localeCompare(b[0]))
+        .forEach(([name, games]) => out.push({ name, games: games.sort(byName) }));
+    } else if (mode === 'az') {
+      const by = new Map();
+      for (const g of [...pool].sort(byName)) {
+        const c = g.name.charAt(0).toUpperCase();
+        const n = /[A-Z]/.test(c) ? c : '#';
+        if (!by.has(n)) by.set(n, []);
+        by.get(n).push(g);
+      }
+      for (const [name, games] of by) out.push({ name, games });
+    } else if (mode === 'played') {
+      const plays = lib.plays || {};
+      const played = pool.filter((g) => plays[g.key] > 0).sort((a, b) => plays[b.key] - plays[a.key] || byName(a, b));
+      if (played.length) out.push({ name: 'Most Played', games: played });
+      out.push({ name: 'Not Played Yet', games: pool.filter((g) => !(plays[g.key] > 0)).sort(byName) });
+    } else {
+      const names = [...new Set([...(lib.shelfOrder || []), ...pool.map((g) => g.shelf)])];
+      for (const n of names) {
+        const games = pool.filter((g) => g.shelf === n);
+        if (games.length) out.push({ name: n, games });
+      }
     }
     return out;
+  }
+
+  // ---------- genres (from each game's back-cover details) ----------
+  // Store and Wikipedia genres are long lists ("Action", "Adventure", "Action role-playing game");
+  // each game goes on the shelf of its most specific one.
+  const GENRES = [
+    ['Racing', /racing|driving/i], ['Sports', /sport|football|soccer|skateboard|basketball/i], ['Fighting', /fighting|beat .?em/i],
+    ['Strategy', /strateg|tactic|4x|tower defen/i], ['Simulation', /simulat|management|city.?build/i],
+    ['Horror', /horror/i], ['RPG', /role.?playing|\brpg\b/i], ['Shooter', /shoot|fps/i], ['Platformer', /platform/i],
+    ['Puzzle', /puzzle/i], ['Survival', /survival/i],
+    ['Action-Adventure', /action.?adventure|\baction\b[\s\S]*\badventure\b|\badventure\b[\s\S]*\baction\b/i],
+    ['Adventure', /adventure/i], ['Action', /action/i],
+    ['Casual', /casual|party|family/i], ['Indie', /indie/i],
+  ];
+  const genreOf = new Map();
+  function primaryGenre(list) {
+    const all = (list || []).join(' | ');
+    for (const [name, re] of GENRES) if (re.test(all)) return name;
+    return list && list[0] ? list[0] : null;
+  }
+  let genresLoading = null;
+  function loadGenres() {
+    if (genresLoading) return genresLoading;
+    const todo = lib.games.filter((g) => !genreOf.has(g.key));
+    if (!todo.length) return Promise.resolve();
+    genresLoading = (async () => {
+      const queue = [...todo];
+      const worker = async () => {
+        for (let g; (g = queue.shift());) {
+          try { const d = await api.getDetails(g.key); genreOf.set(g.key, primaryGenre(d && d.genres) || 'Other'); } catch { genreOf.set(g.key, 'Other'); }
+        }
+      };
+      await Promise.all([worker(), worker(), worker()]);
+    })().finally(() => { genresLoading = null; });
+    return genresLoading;
   }
 
   function renderChips() {
@@ -184,7 +254,7 @@
       row.segs.forEach((seg, k) => {
         if (k) games.appendChild(el('div', 'divider'));
         const box = el('div', 'seg');
-        box.style.setProperty('--accent', ACCENT[seg.name] || '#ffc480');
+        box.style.setProperty('--accent', accentOf(seg.name));
         seg.games.forEach((g) => box.appendChild(caseNode(g, i++, s)));
         box.append(el('div', 'glow'),
           el('div', 'tag', `${esc(seg.name)}${seg.cont ? '' : ` <small>${seg.total}</small>`}`));
@@ -204,6 +274,7 @@
     const tilt = el('div', 'tilt');
     const art = el('div', 'art'); art.appendChild(artNode(g));
     tilt.append(art, el('div', 'spine'), el('div', 'shine'));
+    if ((lib.favourites || []).includes(g.key)) tilt.appendChild(el('div', 'fav-badge', '♥'));
     c.append(el('div', 'shadow'), tilt, el('div', 'label', `${esc(g.name)}<small>${esc(g.platform)}</small>`));
     c.addEventListener('pointermove', (e) => {
       const r = c.getBoundingClientRect();
@@ -397,7 +468,18 @@
     const playBtn = txt('button', 'v-btn primary', '▶  Play');
     const flipBtn = txt('button', 'v-btn', '⟲  Flip');
     const closeBtn = txt('button', 'v-btn', 'Close');
-    controls.append(playBtn, flipBtn, closeBtn, txt('div', 'v-hint', 'Click the case to flip · Enter to play · Esc to close'));
+    const isFav = () => (lib.favourites || []).includes(g.key);
+    const favBtn = txt('button', 'v-btn fav', '');
+    const syncFav = () => { favBtn.textContent = isFav() ? '♥  Favourite' : '♡  Favourite'; favBtn.setAttribute('aria-pressed', String(isFav())); };
+    syncFav();
+    favBtn.onclick = () => {
+      if (!api.toggleFavourite) return;
+      const f = new Set(lib.favourites || []);
+      if (f.has(g.key)) f.delete(g.key); else f.add(g.key);
+      lib.favourites = [...f]; syncFav(); sfx.flip();
+      api.toggleFavourite(g.key);
+    };
+    controls.append(playBtn, flipBtn, favBtn, closeBtn, txt('div', 'v-hint', 'Click the case to flip · Enter to play · Esc to close'));
     const status = el('div', 'v-status');
     status.append(txt('div', 'launch-kicker', 'Launching'), txt('div', 'launch-title', g.name), el('div', 'launch-bar'));
     status.lastChild.appendChild(el('span'));
@@ -451,6 +533,7 @@
     vw.v.remove();
     vw.caseEl.style.visibility = '';
     viewer = null;
+    if (pendingRender) { pendingRender = false; renderChips(); render(); }
   }
 
   async function playFromViewer() {
@@ -511,6 +594,10 @@
       e.preventDefault(); api.shelfMenu();
     });
   }
+  {
+    const b = $('#arrangeBtn');
+    if (api.arrangeMenu) b.onclick = () => api.arrangeMenu(); else b.hidden = true;
+  }
   if (api.hideShelf) {
     const b = $('#deskBtn'); b.hidden = false; b.onclick = () => api.hideShelf();
   }
@@ -526,12 +613,25 @@
     if (c && g) launch(g, c);
   });
 
+  const ARRANGE_LABEL = { platform: 'Platform', genre: 'Genre', az: 'A–Z', played: 'Most played' };
+  function syncArrange() {
+    const l = $('#arrangeLabel');
+    if (l) l.textContent = ARRANGE_LABEL[lib.arrange] || 'Platform';
+    if (lib.arrange !== 'genre') return Promise.resolve();
+    const done = loadGenres();
+    done.then(() => { if (lib.arrange !== 'genre' || !firstDrawn) return; if (viewer) pendingRender = true; else render(); });
+    return Promise.race([done, wait(2500)]); // details are usually cached; don't hold the shelf up long
+  }
+  let firstDrawn = false;
+  let pendingRender = false;
   async function load() {
     try {
       lib = await api.getLibrary();
     } catch (e) {
       toast(`Couldn't read your games: ${e.message || e}`);
     }
+    await syncArrange();
+    if (viewer) { pendingRender = true; return; }
     renderChips(); render();
   }
   api.onLibraryChanged(() => load());
@@ -570,8 +670,10 @@
     await Promise.race([wait(Math.max(0, length - (performance.now() - started))), skipped]);
     document.removeEventListener('keydown', onKey);
 
+    await syncArrange();
     w.classList.add('out');
     renderChips(); render();
+    firstDrawn = true;
     setTimeout(() => w.remove(), 900);
   }
 

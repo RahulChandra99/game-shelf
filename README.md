@@ -19,13 +19,15 @@
 ## Features
 
 - **Your desktop becomes a game shelf.** A full-screen shelf sits *behind* all your windows, like a
-  wallpaper you can click. Games are grouped onto lit shelves by platform.
+  wallpaper you can click. Arrange the shelves by **platform, genre, A–Z or most played**.
+- **Favourites:** heart a game and it gets its own shelf at the top.
 - **Finds your games automatically:** shortcuts on your desktop (or any folder you choose) plus games
   installed through **Steam, Epic Games, Ubisoft Connect and Xbox / Game Pass**. A game that's in two
   places shows up once; uninstalled games drop off by themselves.
 - **Real cover art and back covers.** Covers and back-cover details (blurb, screenshots, features,
-  minimum specs, age rating) come from the public Steam store. Games without art get generated
-  poster art.
+  minimum specs, age rating) come from the public Steam store. Games that aren't on Steam (console,
+  emulated and older PC games) get theirs from **Wikipedia and Wikidata**. Only if both come up empty
+  does a game get generated poster art.
 - **Pick up a case and turn it over.** Hover to lift a case off the shelf; click to take it out and
   flip it to the back cover; press Play to launch.
 - **Sound design:** a welcome chime, cases landing as the shelf fills, soft ASMR-style hover taps,
@@ -79,8 +81,10 @@ read or change anything on your PC.
 | Click the case / `Space` | Flip it again |
 | **Play** / `Enter` | Launch the game |
 | `Esc` or click outside | Put the case back |
-| Right-click a game | Play, open its folder, change or reset its cover, hide it |
-| Right-click empty space | Refresh, hide the shelf, choose a monitor, settings, quit |
+| Right-click a game | Play, add to Favourites, open its folder, change or reset its cover, hide it |
+| **♡ Favourite** (with a case out) | Put the game on the Favourites shelf at the top, or take it off |
+| **Arrange** button (top right) | Shelves by Platform, Genre, A–Z or Most played |
+| Right-click empty space | Refresh, hide the shelf, arrange shelves, choose a monitor, settings, quit |
 | Start typing | Search your games (`Esc` clears) |
 | `Ctrl+Alt+G` | Bring the shelf in front of everything; click away and it drops back |
 | Speaker button (top right) | Sounds on / off |
@@ -109,7 +113,9 @@ New shortcuts show up within a couple of seconds. Launcher installs are picked u
 games on a drive that's just unplugged stay on the shelf.
 
 Shelves: **Steam**, **Epic Games**, **Ubisoft Connect**, **Xbox**, **PC** (plain `.exe` shortcuts) and
-**Emulated** (shortcuts to common emulators).
+**Emulated** (shortcuts to common emulators). Use the **Arrange** button to sort them by **Genre**
+(from each game's store or Wikipedia genres), **A–Z**, or **Most played** (counted each time you
+launch from the shelf) instead. **Favourites** and **Recently Played** always sit on top.
 
 ## Settings
 
@@ -138,10 +144,17 @@ settings file**. Changes apply on the next refresh or restart. Everything is opt
   // Nicer names for shortcuts with odd file names.
   "rename": { "GameLauncher64 - Shortcut": "My Favourite Game" },
 
-  // Help the cover lookup when it picks the wrong game:
-  "searchAs": { "Game - Multiplayer": "Game" },     // search Steam for different text
-  "steamIds": { "My Game Shortcut": 1234560 },      // or give the exact Steam app ID
+  // Covers come from Steam first, then Wikipedia. Help the lookup when it picks the wrong game:
+  "searchAs": { "Game - Multiplayer": "Game" },     // search for different text
+  "steamIds": { "My Game Shortcut": 1234560 },      // give the exact Steam app ID
+  "skipSteam": ["Diablo"],                          // not on Steam: go straight to Wikipedia
+  "wikipedia": { "Zelda OoT": "The Legend of Zelda: Ocarina of Time" }, // exact Wikipedia article
   "noCover": ["Homebrew Thing"],                    // use generated poster art instead
+
+  // How the shelves are arranged: "platform", "genre", "az" or "played" (the Arrange button sets it).
+  "arrange": "platform",
+  // Games on the Favourites shelf (the ♡ Favourite button fills this in).
+  "favourites": ["Some Game"],
 
   // Put a game on a different shelf, and order the shelves.
   "shelf": { "Retro Collection": "Emulated" },
@@ -153,9 +166,10 @@ Custom covers: right-click a game → **Change cover…** and pick any image.
 
 ## Privacy
 
-Game Shelf runs entirely on your PC. The only network requests are to the **public Steam store**,
-to look up cover art and back-cover details by game name. Results are cached in
-`%APPDATA%\Game Shelf\covers`. There's no account, no tracking and no telemetry.
+Game Shelf runs entirely on your PC. The only network requests look up cover art and back-cover
+details by game name: the **public Steam store** first, then **Wikipedia / Wikidata** for games
+Steam doesn't have. Results are cached in `%APPDATA%\Game Shelf\covers`. There's no account, no
+tracking and no telemetry.
 
 ## Troubleshooting
 
@@ -189,8 +203,9 @@ Missing: put a shortcut to it on your desktop or in a folder listed in `shortcut
 <details>
 <summary><b>Wrong cover art</b></summary>
 
-Right-click the game → **Change cover…**, or add its Steam app ID under `steamIds` (the number in
-its Steam store URL), then right-click → **Reset cover**.
+Right-click the game → **Change cover…** to use any image (for example one you found with an image
+search). Or point the lookup at the right game: its Steam app ID under `steamIds` (the number in its
+Steam store URL), or its Wikipedia article title under `wikipedia`. Then right-click → **Reset cover**.
 </details>
 
 <details>
@@ -215,6 +230,7 @@ it's built on your machine from this source code.
 | `lib/scan.ps1` | Reads shortcuts and launcher installs (read-only PowerShell) |
 | `lib/library.js` | Builds the game list, de-duplicates it and fetches covers |
 | `lib/details.js` | Back-cover details from the Steam store, cached |
+| `lib/wiki.js` | Covers and back-cover details from Wikipedia / Wikidata for games Steam doesn't have |
 | `lib/demo.js` | The fictional demo library |
 | `renderer/` | The shelf itself: layout and animations (`shelf.js`, `style.css`), sounds synthesized with Web Audio (`sounds.js`), generated poster art (`art.js`) |
 | `scripts/` | Setup helpers: Start menu shortcut, icon, screenshots |

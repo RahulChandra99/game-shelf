@@ -8,6 +8,10 @@
   "searchAs": {},
   "steamIds": {},
   "noCover": [],
+  "skipSteam": [],
+  "wikipedia": {},
   "shelf": {},
-  "shelfOrder": ["Steam", "Epic Games", "Ubisoft Connect", "Xbox", "PC", "Emulated"]
+  "shelfOrder": ["Steam", "Epic Games", "Ubisoft Connect", "Xbox", "PC", "Emulated"],
+  "favourites": [],
+  "arrange": "platform"
 }
