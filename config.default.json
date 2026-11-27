@@ -1,0 +1,12 @@
+{
+  "shortcutFolders": [],
+  "scanLaunchers": true,
+  "display": "primary",
+  "exclude": [],
+  "rename": {},
+  "searchAs": {},
+  "steamIds": {},
+  "noCover": [],
+  "shelf": {},
+  "shelfOrder": ["Steam", "Epic Games", "Ubisoft Connect", "Xbox", "PC", "Emulated"]
+}

@@ -1,0 +1,33 @@
+{
+  "name": "game-shelf",
+  "productName": "Game Shelf",
+  "version": "1.0.0",
+  "description": "Turn your Windows desktop into an animated, clickable shelf of your games.",
+  "main": "main.js",
+  "private": true,
+  "license": "MIT",
+  "keywords": ["games", "launcher", "desktop", "windows", "electron", "steam", "xbox", "epic", "ubisoft"],
+  "engines": {
+    "node": ">=18"
+  },
+  "os": ["win32"],
+  "scripts": {
+    "postinstall": "node scripts/ensure-electron.js",
+    "start": "electron .",
+    "demo": "electron . --demo",
+    "shortcut": "node scripts/shortcut.js",
+    "shortcut:remove": "node scripts/shortcut.js --remove",
+    "icon": "node scripts/make-icon.js",
+    "screenshots": "node scripts/screenshots.js"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0"
+  },
+  "dependencies": {
+    "koffi": "^3.3.8"
+  },
+  "allowScripts": {
+    "electron@45.5.0": true,
+    "koffi@3.3.8": true
+  }
+}

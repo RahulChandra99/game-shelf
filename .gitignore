@@ -1,0 +1,19 @@
+# dependencies
+node_modules/
+
+# personal data from older versions (now kept in %APPDATA%\Game Shelf)
+config.json
+covers/
+
+# build output / logs
+dist/
+out/
+*.log
+npm-debug.log*
+
+# OS / editor clutter
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/

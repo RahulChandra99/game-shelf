@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: shelf-asset:; script-src 'self'; style-src 'self'">
+
+  <title>Game Shelf</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="welcome" id="welcome" role="status" aria-live="polite">
+    <div class="w-inner">
+      <div class="w-glyph" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="w-board" aria-hidden="true"></div>
+      <div class="w-led" aria-hidden="true"></div>
+      <div class="w-hello" id="wHello">Welcome back</div>
+      <div class="w-sub" id="wSub">Setting up your shelf…</div>
+    </div>
+  </div>
+
+  <div class="room" aria-hidden="true">
+    <div class="wall"></div>
+    <div class="spot"></div>
+    <div class="dust" id="dust"></div>
+  </div>
+
+  <header class="topbar">
+    <div class="clock">
+      <div class="time" id="time">--:--</div>
+      <div class="date" id="date"></div>
+    </div>
+    <div class="controls">
+      <div class="control-row">
+      <button class="desk-btn icon" id="soundBtn" type="button" aria-pressed="true" title="Case sounds on/off">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path class="wave" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="mute" d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <button class="desk-btn" id="deskBtn" type="button" hidden title="Hide the shelf to reach your desktop files. Click the tray icon or press Ctrl+Alt+G to bring it back.">
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        Desktop files
+      </button>
+      <div class="search">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input id="search" type="search" placeholder="Search your games…" autocomplete="off" spellcheck="false">
+      </div>
+      </div>
+      <nav class="chips" id="chips" aria-label="Filter shelves"></nav>
+    </div>
+  </header>
+
+  <main id="shelves" class="shelves"></main>
+
+  <div class="launch" id="launch" aria-live="polite">
+    <div class="launch-bg" id="launchBg"></div>
+    <div class="launch-text">
+      <div class="launch-kicker">Launching</div>
+      <div class="launch-title" id="launchTitle"></div>
+      <div class="launch-bar"><span></span></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <script src="art.js"></script>
+  <script src="sounds.js"></script>
+  <script src="shelf.js"></script>
+</body>
+</html>

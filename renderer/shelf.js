@@ -1,0 +1,592 @@
+(() => {
+  const ACCENT = {
+    'Recently Played': '#f5c542',
+    'Steam': '#5aa9e6',
+    'Epic Games': '#d8d8d8',
+    'Ubisoft Connect': '#4c84ff',
+    'Xbox': '#45c445',
+    'PC': '#ff8a3d',
+    'Emulated': '#e2507f',
+    'Results': '#ffc480',
+  };
+  const RECENT_KEY = 'gameShelf.recent';
+  const PREVIEW = !window.shelfAPI;
+
+  // In the app, preload.js exposes window.shelfAPI. Opened as a plain web page it shows an empty shelf.
+  const api = window.shelfAPI || {
+    getLibrary: async () => ({ games: [], shelfOrder: [] }),
+    getInfo: async () => ({ demo: false }),
+    launch: async (g) => toast(`Open this in the app to start ${g.name}`),
+    coverUrl: (file) => file,
+    assetUrl: (rel) => rel,
+    getDetails: async () => null,
+    onLibraryChanged: () => {},
+    onPlay: () => {},
+    gameMenu: null,
+    shelfMenu: null,
+    hideShelf: null,
+  };
+
+  const noop = () => {};
+  const sfx = window.sfx || { welcome: noop, shelfIn: noop, hover: noop, pick: noop, flip: noop, play: noop, land: noop, enabled: false };
+
+  const $ = (s) => document.querySelector(s);
+  const shelvesEl = $('#shelves');
+  const searchEl = $('#search');
+  const chipsEl = $('#chips');
+  let lib = { games: [], shelfOrder: [] };
+  let filter = 'All';
+  let launching = false;
+  let firstRender = true;
+
+  // ---------- helpers ----------
+  const store = {
+    get() { try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch { return []; } },
+    set(v) { try { localStorage.setItem(RECENT_KEY, JSON.stringify(v)); } catch { /* ignore */ } },
+  };
+  const hue = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 360;
+  const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let toastTimer;
+  function toast(msg) {
+    const t = $('#toast'); t.textContent = msg; t.classList.add('on');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2600);
+  }
+
+  function artNode(g) {
+    if (g.cover) {
+      const img = new Image(); img.src = api.coverUrl(g.cover, g.coverV); img.alt = ''; img.draggable = false; img.decoding = 'async';
+      return img;
+    }
+    // No cover art: draw a poster scene for it (renderer/art.js) with the title over it.
+    const scene = window.sceneArt ? window.sceneArt(g.name) : '';
+    const gen = el('div', 'gen', `${scene}<div class="t">${esc(g.name)}</div><div class="p">${esc(g.platform)}</div>`);
+    gen.style.setProperty('--hue', hue(g.name));
+    return gen;
+  }
+
+  // 16:9 generated scenes standing in for screenshots (demo games).
+  function sceneShot(text) {
+    const d = el('div', 'shot', window.sceneArt ? window.sceneArt(text, 320, 180) : '');
+    return d;
+  }
+
+  function measure() {
+    const probe = el('div'); probe.style.cssText = 'position:absolute;visibility:hidden;width:var(--w);height:var(--gap)';
+    document.body.appendChild(probe);
+    const r = probe.getBoundingClientRect();
+    probe.remove();
+    const width = shelvesEl.clientWidth - parseFloat(getComputedStyle(shelvesEl).paddingLeft) * 2 - 36;
+    return { caseW: r.width, gap: r.height, width };
+  }
+
+  // Pack platform groups onto shared shelves, separated by bookends.
+  // A small group is moved to the next shelf rather than split.
+  function pack(gs, { caseW, gap, width }) {
+    const perRow = Math.max(1, Math.floor((width + gap) / (caseW + gap)));
+    const divW = 10 + gap;
+    const rows = [];
+    let cur = { segs: [], used: 0 };
+    const flush = () => { if (cur.segs.length) rows.push(cur); cur = { segs: [], used: 0 }; };
+    for (const grp of gs) {
+      const games = [...grp.games];
+      let first = true;
+      while (games.length) {
+        const lead = cur.segs.length ? divW + gap : 0;
+        const fit = Math.floor((width - cur.used - lead + gap) / (caseW + gap));
+        const wouldSplit = fit < games.length;
+        if (cur.segs.length && (fit < 1 || (wouldSplit && (games.length <= perRow || fit < 3)))) { flush(); continue; }
+        const take = Math.max(1, Math.min(fit, games.length));
+        cur.segs.push({ name: grp.name, total: grp.games.length, cont: !first, games: games.splice(0, take) });
+        cur.used += lead + take * caseW + (take - 1) * gap;
+        first = false;
+        if (games.length) flush();
+      }
+    }
+    flush();
+    return rows;
+  }
+
+  // ---------- rendering ----------
+  function groups() {
+    const q = searchEl.value.trim().toLowerCase();
+    if (q) {
+      const hits = lib.games.filter((g) => g.name.toLowerCase().includes(q) || g.platform.toLowerCase().includes(q));
+      return [{ name: 'Results', games: hits }];
+    }
+    const out = [];
+    const recentKeys = store.get();
+    const recent = recentKeys.map((k) => lib.games.find((g) => g.key === k)).filter(Boolean);
+    if (filter === 'All' && recent.length) out.push({ name: 'Recently Played', games: recent });
+    const names = [...new Set([...(lib.shelfOrder || []), ...lib.games.map((g) => g.shelf)])];
+    for (const n of names) {
+      if (filter !== 'All' && filter !== n) continue;
+      const games = lib.games.filter((g) => g.shelf === n);
+      if (games.length) out.push({ name: n, games });
+    }
+    return out;
+  }
+
+  function renderChips() {
+    chipsEl.innerHTML = '';
+    const names = ['All', ...new Set(lib.games.map((g) => g.shelf))];
+    const order = lib.shelfOrder || [];
+    names.sort((a, b) => (a === 'All' ? -1 : b === 'All' ? 1 : (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99)));
+    for (const n of names) {
+      const c = el('button', 'chip', esc(n));
+      if (n === 'All') c.dataset.all = '';
+      c.style.setProperty('--accent', ACCENT[n] || '#ffc480');
+      c.setAttribute('aria-pressed', String(n === filter));
+      c.onclick = () => { filter = n; searchEl.value = ''; renderChips(); render(); };
+      chipsEl.appendChild(c);
+    }
+  }
+
+  // Shrink the covers step by step until every shelf fits on one screen (no scrolling).
+  let fit = 1;
+  function render() {
+    const root = document.documentElement;
+    const intro = firstRender;
+    for (;;) {
+      root.style.setProperty('--fit', fit);
+      build();
+      if (innerWidth <= 760 || fit <= 0.6 || root.scrollHeight <= innerHeight + 1) break;
+      fit = Math.round((fit - 0.05) * 100) / 100;
+    }
+    firstRender = false;
+    if (intro) {
+      // One landing sound per case, timed to its drop-in (CSS: --s * 110ms + --i * 45ms delay,
+      // touching the board ~0.3 s into the spring) and placed in stereo where it sits.
+      const drops = [...shelvesEl.querySelectorAll('.case')].map((c) => {
+        const r = c.getBoundingClientRect();
+        const s = parseFloat(c.style.getPropertyValue('--s')) || 0;
+        const i = parseFloat(c.style.getPropertyValue('--i')) || 0;
+        return { delay: s * 0.11 + i * 0.045 + 0.3, pan: ((r.left + r.width / 2) / innerWidth) * 2 - 1 };
+      });
+      if (!reduceMotion()) sfx.shelfIn(drops);
+    }
+  }
+
+  function build() {
+    shelvesEl.classList.toggle('no-intro', !firstRender);
+    shelvesEl.innerHTML = '';
+    const gs = groups().filter((g) => g.games.length);
+    if (!gs.length) {
+      shelvesEl.appendChild(el('div', 'empty', searchEl.value
+        ? 'No games match that search.'
+        : '<b>No games found yet.</b><br>Game Shelf looks for game shortcuts on your desktop and for games installed through Steam, Epic, Ubisoft Connect and Xbox.<br>Right-click here → <b>Open settings file</b> to add a folder of shortcuts.'));
+      return;
+    }
+    pack(gs, measure()).forEach((row, s) => {
+      const shelf = el('section', 'shelf');
+      const games = el('div', 'games');
+      let i = 0;
+      row.segs.forEach((seg, k) => {
+        if (k) games.appendChild(el('div', 'divider'));
+        const box = el('div', 'seg');
+        box.style.setProperty('--accent', ACCENT[seg.name] || '#ffc480');
+        seg.games.forEach((g) => box.appendChild(caseNode(g, i++, s)));
+        box.append(el('div', 'glow'),
+          el('div', 'tag', `${esc(seg.name)}${seg.cont ? '' : ` <small>${seg.total}</small>`}`));
+        games.appendChild(box);
+      });
+      shelf.append(games, el('div', 'board', '<div class="top"></div><div class="front"></div>'));
+      shelvesEl.appendChild(shelf);
+    });
+  }
+
+  function caseNode(g, i, s) {
+    const c = el('button', 'case');
+    c.type = 'button';
+    c.dataset.key = g.key;
+    c.setAttribute('aria-label', `Play ${g.name}`);
+    c.style.setProperty('--i', i); c.style.setProperty('--s', s);
+    const tilt = el('div', 'tilt');
+    const art = el('div', 'art'); art.appendChild(artNode(g));
+    tilt.append(art, el('div', 'spine'), el('div', 'shine'));
+    c.append(el('div', 'shadow'), tilt, el('div', 'label', `${esc(g.name)}<small>${esc(g.platform)}</small>`));
+    c.addEventListener('pointermove', (e) => {
+      const r = c.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      c.style.setProperty('--ry', `${(x - .5) * 22}deg`);
+      c.style.setProperty('--rx', `${(.5 - y) * 16 - 4}deg`);
+      c.style.setProperty('--mx', `${x * 100}%`);
+      c.style.setProperty('--my', `${y * 100}%`);
+    });
+    c.addEventListener('pointerenter', () => {
+      if (viewer || launching) return;
+      const r = c.getBoundingClientRect();
+      sfx.hover(((r.left + r.width / 2) / innerWidth) * 2 - 1); // stereo: left games sound left
+    });
+    c.addEventListener('pointerleave', () => { ['--rx', '--ry'].forEach((p) => c.style.removeProperty(p)); });
+    c.addEventListener('click', () => openCase(g, c));
+    if (api.gameMenu) c.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); api.gameMenu(g.key); });
+    return c;
+  }
+
+  // ---------- launch: the case flies off the shelf ----------
+  async function launch(g, caseEl) {
+    if (launching) return;
+    launching = true;
+    const accent = getComputedStyle(caseEl).getPropertyValue('--accent');
+    const from = caseEl.querySelector('.tilt').getBoundingClientRect();
+    const h = Math.min(innerHeight * .52, 560), w = h / 1.5;
+    const to = { left: (innerWidth - w) / 2, top: innerHeight * .4 - h / 2, width: w, height: h };
+
+    const flyer = el('div', 'flyer'); flyer.style.setProperty('--accent', accent);
+    Object.assign(flyer.style, { left: `${to.left}px`, top: `${to.top}px`, width: `${w}px`, height: `${h}px` });
+    flyer.appendChild(artNode(g));
+    document.body.appendChild(flyer);
+    caseEl.style.visibility = 'hidden';
+    sfx.pick();
+    setTimeout(() => sfx.play(), 650);
+
+    const dx = from.left - to.left, dy = from.top - to.top, sc = from.width / w;
+    const start = `translate(${dx}px, ${dy}px) scale(${sc})`;
+    flyer.style.transformOrigin = '0 0';
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const fly = flyer.animate([
+      { transform: `${start} perspective(900px) rotateY(0deg)` },
+      { transform: `translate(${dx * .5}px, ${dy * .5 - 80}px) scale(${(sc + 1) / 2 * 1.08}) perspective(900px) rotateY(-22deg)`, offset: .45 },
+      { transform: 'none' },
+    ], { duration: reduce ? 1 : 750, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' });
+
+    const lb = $('#launch');
+    $('#launchBg').style.backgroundImage = g.cover ? `url("${api.coverUrl(g.cover, g.coverV)}")` : `linear-gradient(hsl(${hue(g.name)},50%,30%), #000)`;
+    $('#launchTitle').textContent = g.name;
+    lb.style.setProperty('--accent', accent);
+    lb.classList.add('on');
+
+    // remember as recently played
+    store.set([g.key, ...store.get().filter((k) => k !== g.key)].slice(0, 8));
+
+    await fly.finished;
+    try { await api.launch(g); } catch (e) { toast(`Couldn't start ${g.name}: ${e.message || e}`); }
+    await new Promise((r) => setTimeout(r, 1700));
+
+    lb.classList.remove('on');
+    const back = flyer.animate([{ transform: 'none', opacity: 1 }, { transform: start, opacity: .9 }],
+      { duration: reduce ? 1 : 500, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' });
+    await back.finished;
+    flyer.remove();
+    caseEl.style.visibility = '';
+    launching = false;
+    if (filter === 'All' && !searchEl.value) render();
+  }
+
+  // ---------- case viewer: pull the case off the shelf and turn it over ----------
+  let viewer = null;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const txt = (tag, cls, text) => { const e = el(tag, cls); e.textContent = text; return e; };
+
+  function barcode(seed) {
+    let x = (seed >>> 0) || 7;
+    const rnd = () => (x = (Math.imul(x, 1103515245) + 12345) >>> 0) / 4294967296;
+    const box = el('div', 'b-barcode');
+    const bars = el('div', 'bars');
+    for (let i = 0; i < 44; i++) {
+      const b = el('i');
+      b.style.width = `${1 + Math.floor(rnd() * 3)}px`;
+      b.style.marginRight = `${1 + Math.floor(rnd() * 2)}px`;
+      bars.appendChild(b);
+    }
+    const digits = String(seed).padStart(12, '5').slice(-12);
+    box.append(bars, txt('div', 'digits', `${digits[0]} ${digits.slice(1, 7)} ${digits.slice(7)}`));
+    return box;
+  }
+
+  function backNode(g) {
+    const back = el('div', 'face back loading');
+    const art = el('div', 'b-art');
+    if (g.cover) art.style.backgroundImage = `url("${api.coverUrl(g.cover, g.coverV)}")`;
+    else {
+      art.style.setProperty('--hue', hue(g.name));
+      if (window.sceneArt) art.innerHTML = window.sceneArt(g.name);
+    }
+    const inner = el('div', 'b-inner');
+    for (let i = 0; i < 7; i++) inner.appendChild(el('div', 'b-skel'));
+    back.append(art, inner, el('div', 'b-spine'));
+    return back;
+  }
+
+  function fillBack(back, g, d) {
+    back.classList.remove('loading');
+    back.classList.toggle('sparse', !d);
+    const inner = back.querySelector('.b-inner');
+    inner.innerHTML = '';
+
+    const head = el('div', 'b-head');
+    head.append(txt('h2', '', g.name), txt('div', 'b-genres', d?.genres?.length ? d.genres.join(' · ') : g.platform));
+    inner.append(head, txt('p', 'b-blurb', d?.blurb || `Ready to play from your ${g.platform} library.`));
+
+    const shots = el('div', d?.shots?.length || d?.genShots ? 'b-shots' : 'b-shots none');
+    if (d?.shots?.length) {
+      for (const p of d.shots) { const i = new Image(); i.src = api.assetUrl(p); i.alt = ''; i.draggable = false; shots.appendChild(i); }
+    } else if (d?.genShots) {
+      for (let i = 1; i <= 4; i++) shots.appendChild(sceneShot(`${g.name} · scene ${i}`));
+    } else {
+      shots.appendChild(artNode(g));
+    }
+    inner.appendChild(shots);
+
+    if (d?.features?.length) {
+      const ul = el('ul', 'b-feat');
+      d.features.forEach((f) => ul.appendChild(txt('li', '', f)));
+      inner.appendChild(ul);
+    }
+
+    if (d?.specs) {
+      const specs = el('div', 'b-specs');
+      specs.appendChild(txt('b', '', 'Minimum system requirements'));
+      const dl = el('dl');
+      for (const [k, label] of [['os', 'OS'], ['cpu', 'Processor'], ['ram', 'Memory'], ['gpu', 'Graphics'], ['storage', 'Storage']]) {
+        if (d.specs[k]) dl.append(txt('dt', '', label), txt('dd', '', d.specs[k]));
+      }
+      specs.appendChild(dl);
+      inner.appendChild(specs);
+    }
+
+    const foot = el('div', 'b-foot');
+    if (d?.rating) {
+      const r = el('div', 'b-rating');
+      r.append(txt('span', '', d.rating.value), txt('small', '', d.rating.board));
+      foot.appendChild(r);
+    }
+    const credits = d
+      ? `${d.year ? `© ${d.year} ` : ''}${d.publisher || ''}.${d.developer ? ` Developed by ${d.developer}.` : ''} Plays via ${g.platform}.`
+      : `Plays via ${g.platform}. No store details are available for this game.`;
+    foot.append(txt('div', 'b-credits', credits), barcode(d?.appid || hue(g.name) * 104729));
+    inner.appendChild(foot);
+  }
+
+  function flyTransform(from, to, w) {
+    return `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / w})`;
+  }
+
+  async function openCase(g, caseEl) {
+    if (launching || viewer) return;
+    launching = true;
+    const accent = getComputedStyle(caseEl).getPropertyValue('--accent');
+    const from = caseEl.querySelector('.tilt').getBoundingClientRect();
+    const h = Math.min(innerHeight * 0.74, 900), w = h / 1.5;
+    const to = { left: (innerWidth - w) / 2, top: Math.max(16, (innerHeight - h - 96) / 2) };
+
+    const v = el('div', 'viewer');
+    v.style.setProperty('--accent', accent);
+    const bg = el('div', 'v-bg');
+    if (g.cover) bg.style.backgroundImage = `url("${api.coverUrl(g.cover, g.coverV)}")`;
+    else if (window.sceneArt) bg.innerHTML = window.sceneArt(g.name, 160, 90);
+    else bg.style.backgroundImage = `linear-gradient(160deg, hsl(${hue(g.name)}, 50%, 35%), #000)`;
+
+    const box = el('div', 'v-case');
+    Object.assign(box.style, { left: `${to.left}px`, top: `${to.top}px`, width: `${w}px`, height: `${h}px` });
+    box.style.setProperty('--cw', `${w}px`);
+    const tilt = el('div', 'v-tilt');
+    const card = el('div', 'v-card');
+    const front = el('div', 'face front');
+    const art = el('div', 'art'); art.appendChild(artNode(g));
+    front.append(art, el('div', 'spine'), el('div', 'shine'));
+    const back = backNode(g);
+    card.append(front, back);
+    tilt.appendChild(card);
+    box.appendChild(tilt);
+
+    const controls = el('div', 'v-controls');
+    controls.style.top = `${to.top + h + 28}px`;
+    const playBtn = txt('button', 'v-btn primary', '▶  Play');
+    const flipBtn = txt('button', 'v-btn', '⟲  Flip');
+    const closeBtn = txt('button', 'v-btn', 'Close');
+    controls.append(playBtn, flipBtn, closeBtn, txt('div', 'v-hint', 'Click the case to flip · Enter to play · Esc to close'));
+    const status = el('div', 'v-status');
+    status.append(txt('div', 'launch-kicker', 'Launching'), txt('div', 'launch-title', g.name), el('div', 'launch-bar'));
+    status.lastChild.appendChild(el('span'));
+    status.style.top = `${to.top + h + 20}px`;
+
+    v.append(bg, box, controls, status);
+    document.body.appendChild(v);
+    caseEl.style.visibility = 'hidden';
+    viewer = { g, caseEl, v, box, card, from, to, w, controls, status };
+
+    const flip = () => { card.classList.toggle('flipped'); sfx.flip(); };
+    viewer.flip = flip;
+    card.addEventListener('click', flip);
+    flipBtn.onclick = flip;
+    closeBtn.onclick = closeCase;
+    playBtn.onclick = playFromViewer;
+    bg.addEventListener('click', closeCase);
+    v.addEventListener('pointermove', (e) => {
+      const r = box.getBoundingClientRect();
+      tilt.style.setProperty('--ty', `${((e.clientX - (r.left + r.width / 2)) / innerWidth) * 26}deg`);
+      tilt.style.setProperty('--tx', `${(-(e.clientY - (r.top + r.height / 2)) / innerHeight) * 18}deg`);
+    });
+
+    requestAnimationFrame(() => v.classList.add('on'));
+    sfx.pick();
+    const start = flyTransform(from, to, w);
+    await box.animate([
+      { transform: start },
+      { transform: `translate(${(from.left - to.left) * 0.5}px, ${(from.top - to.top) * 0.5 - 90}px) scale(${(from.width / w + 1) / 2 * 1.06}) rotateZ(-3deg)`, offset: 0.5 },
+      { transform: 'none' },
+    ], { duration: reduceMotion() ? 1 : 700, easing: 'cubic-bezier(.2,.8,.2,1)' }).finished;
+    launching = false;
+    v.classList.add('ready');
+    playBtn.focus({ preventScroll: true });
+
+    api.getDetails(g.key).then((d) => fillBack(back, g, d)).catch(() => fillBack(back, g, null));
+    await wait(220);
+    if (viewer && viewer.card === card && !viewer.closing && !viewer.playing) { card.classList.add('flipped'); sfx.flip(); }
+  }
+
+  async function closeCase() {
+    if (!viewer || viewer.closing) return;
+    const vw = viewer;
+    vw.closing = true;
+    vw.v.classList.remove('ready');
+    if (vw.card.classList.contains('flipped')) { vw.card.classList.remove('flipped'); sfx.flip(); await wait(reduceMotion() ? 0 : 520); }
+    vw.v.classList.remove('on');
+    await vw.box.animate([{ transform: 'none' }, { transform: flyTransform(vw.from, vw.to, vw.w) }],
+      { duration: reduceMotion() ? 1 : 480, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' }).finished;
+    sfx.land();
+    vw.v.remove();
+    vw.caseEl.style.visibility = '';
+    viewer = null;
+  }
+
+  async function playFromViewer() {
+    if (!viewer || viewer.closing || viewer.playing) return;
+    const vw = viewer;
+    vw.playing = true;
+    vw.v.classList.remove('ready');
+    vw.v.classList.add('playing');
+    vw.card.classList.remove('flipped');
+    sfx.play();
+    store.set([vw.g.key, ...store.get().filter((k) => k !== vw.g.key)].slice(0, 8));
+    try { await api.launch(vw.g); } catch (e) { toast(`Couldn't start ${vw.g.name}: ${e.message || e}`); }
+    await wait(1800);
+    vw.v.classList.remove('playing');
+    await closeCase();
+    if (filter === 'All' && !searchEl.value) render();
+  }
+
+  // ---------- ambience ----------
+  function clock() {
+    const d = new Date();
+    $('#time').textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    $('#date').textContent = d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+  }
+  function dust() {
+    const box = $('#dust');
+    for (let i = 0; i < 34; i++) {
+      const m = el('i');
+      m.style.left = `${20 + Math.random() * 60}%`;
+      m.style.top = `${30 + Math.random() * 70}%`;
+      m.style.setProperty('--dx', `${(Math.random() - .5) * 120}px`);
+      m.style.setProperty('--o', (.2 + Math.random() * .5).toFixed(2));
+      m.style.animationDuration = `${14 + Math.random() * 18}s`;
+      m.style.animationDelay = `${-Math.random() * 30}s`;
+      const sz = 1.5 + Math.random() * 2.5; m.style.width = m.style.height = `${sz}px`;
+      box.appendChild(m);
+    }
+  }
+
+  // ---------- events ----------
+  searchEl.addEventListener('input', () => { filter = 'All'; renderChips(); render(); });
+  document.addEventListener('keydown', (e) => {
+    if (viewer) {
+      if (e.key === 'Escape') closeCase();
+      else if (e.key === 'Enter') { e.preventDefault(); playFromViewer(); }
+      else if (e.key === ' ' || e.key.toLowerCase() === 'f') { e.preventDefault(); viewer.flip(); }
+      return;
+    }
+    if (e.key === 'Escape') { searchEl.value = ''; filter = 'All'; searchEl.blur(); renderChips(); render(); return; }
+    if (document.activeElement !== searchEl && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== ' ') searchEl.focus();
+  });
+  let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { fit = 1; render(); }, 120); });
+
+  // desktop-app extras
+  if (api.shelfMenu) {
+    document.addEventListener('contextmenu', (e) => {
+      if (e.target.closest('input')) return;
+      e.preventDefault(); api.shelfMenu();
+    });
+  }
+  if (api.hideShelf) {
+    const b = $('#deskBtn'); b.hidden = false; b.onclick = () => api.hideShelf();
+  }
+  {
+    const b = $('#soundBtn');
+    const sync = () => b.setAttribute('aria-pressed', String(sfx.enabled));
+    sync();
+    b.onclick = () => { sfx.enabled = !sfx.enabled; sync(); if (sfx.enabled) sfx.flip(); };
+  }
+  api.onPlay((key) => {
+    const c = [...document.querySelectorAll('.case')].find((x) => x.dataset.key === key);
+    const g = lib.games.find((x) => x.key === key);
+    if (c && g) launch(g, c);
+  });
+
+  async function load() {
+    try {
+      lib = await api.getLibrary();
+    } catch (e) {
+      toast(`Couldn't read your games: ${e.message || e}`);
+    }
+    renderChips(); render();
+  }
+  api.onLibraryChanged(() => load());
+
+  // ---------- welcome screen, then the shelves drop in ----------
+  function greeting() {
+    const h = new Date().getHours();
+    if (h >= 5 && h < 12) return 'Good morning';
+    if (h >= 12 && h < 17) return 'Good afternoon';
+    if (h >= 17 && h < 22) return 'Good evening';
+    return 'Late-night session';
+  }
+
+  async function boot() {
+    const w = $('#welcome');
+    $('#wHello').textContent = greeting();
+    const started = performance.now();
+    sfx.welcome();
+
+    // a click or any key skips the rest of the welcome
+    let skip;
+    const skipped = new Promise((r) => { skip = r; });
+    w.addEventListener('click', () => skip());
+    const onKey = () => skip();
+    document.addEventListener('keydown', onKey);
+
+    try {
+      lib = await api.getLibrary();
+    } catch (e) {
+      toast(`Couldn't read your games: ${e.message || e}`);
+    }
+    const n = lib.games.length;
+    $('#wSub').textContent = n ? `${n} game${n === 1 ? '' : 's'} ready to play` : 'No games found yet';
+
+    const length = reduceMotion() ? 900 : 2300;
+    await Promise.race([wait(Math.max(0, length - (performance.now() - started))), skipped]);
+    document.removeEventListener('keydown', onKey);
+
+    w.classList.add('out');
+    renderChips(); render();
+    setTimeout(() => w.remove(), 900);
+  }
+
+  clock(); setInterval(clock, 10000);
+  dust();
+  boot();
+  api.getInfo().then((info) => {
+    if (!info.demo) return;
+    const badge = el('div', 'demo-badge', 'Demo · fictional games');
+    document.querySelector('.clock').appendChild(badge);
+  }).catch(() => {});
+  if (PREVIEW) setTimeout(() => toast('This page needs the Game Shelf app: run npm start'), 3400);
+  else {
+    let seen = false;
+    try { seen = localStorage.getItem('gameShelf.welcomed') === '1'; localStorage.setItem('gameShelf.welcomed', '1'); } catch { /* ignore */ }
+    if (!seen) setTimeout(() => toast('Click a game to play · right-click for options · Ctrl+Alt+G brings the shelf forward'), 3600);
+  }
+})();

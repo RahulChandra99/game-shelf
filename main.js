@@ -1,0 +1,521 @@
+// Game Shelf: a full-screen window that lives at the bottom of the window stack, so it acts as
+// your desktop. Games come from desktop shortcuts (plus any extra folders you list) and from the
+// Steam, Epic, Ubisoft Connect and Xbox launchers, and launch through the same route.
+//
+// Your settings and caches live in %APPDATA%\Game Shelf (config.json, covers\), never in the
+// project folder, so the code can be shared and updated freely.
+const {
+  app, BrowserWindow, ipcMain, shell, screen, Tray, Menu, dialog, globalShortcut, nativeImage, protocol, net,
+} = require('electron');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const { pathToFileURL } = require('url');
+const { spawn } = require('child_process');
+const { scanLibrary, setCustomCover, resetCover } = require('./lib/library');
+const { getDetails } = require('./lib/details');
+const demo = require('./lib/demo');
+
+const ROOT = __dirname;
+const HOTKEY = 'Control+Alt+G';
+const DEMO = process.argv.includes('--demo') || !!process.env.GAME_SHELF_DEMO;
+const SELFTEST = process.env.GAME_SHELF_SELFTEST;          // <png path>: check the real shelf, then quit
+const SCREENSHOTS = process.env.GAME_SHELF_SCREENSHOTS;    // <folder>: capture README screenshots, then quit
+
+app.setName('Game Shelf');
+// The demo keeps its own throwaway data folder, so it never touches (or locks out) your real shelf.
+if (DEMO) app.setPath('userData', path.join(os.tmpdir(), 'game-shelf-demo'));
+
+const DATA = app.getPath('userData');
+const CONFIG = path.join(DATA, 'config.json');
+const COVERS = path.join(DATA, 'covers');
+const CACHE = path.join(COVERS, 'library-cache.json'); // last scan, so the shelf shows instantly
+const DEFAULT_CONFIG = path.join(ROOT, 'config.default.json');
+
+// ---------- start with Windows ----------
+const loginOpts = {
+  name: 'Game Shelf', // the name Windows shows in its startup list
+  ...(app.isPackaged ? {} : { path: process.execPath, args: [path.resolve(ROOT)] }),
+};
+
+// GAME_SHELF_AUTOSTART=on|off: only switch "Start with Windows", then exit (works while the shelf runs).
+if (process.env.GAME_SHELF_AUTOSTART) {
+  app.whenReady().then(() => {
+    app.setLoginItemSettings({ openAtLogin: process.env.GAME_SHELF_AUTOSTART === 'on', ...loginOpts });
+    console.log('AUTOSTART ' + JSON.stringify(app.getLoginItemSettings(loginOpts).openAtLogin));
+    app.quit();
+  });
+  return;
+}
+
+if (!app.requestSingleInstanceLock()) { app.quit(); return; }
+
+// Covers and screenshots are served to the page from the data folder through shelf-asset://.
+protocol.registerSchemesAsPrivileged([{ scheme: 'shelf-asset', privileges: { standard: true, secure: true } }]);
+
+// ---------- data folder ----------
+function ensureData() {
+  fs.mkdirSync(DATA, { recursive: true });
+  if (DEMO) { fs.copyFileSync(DEFAULT_CONFIG, CONFIG); return; }
+  // Older versions kept config.json and covers\ inside the project folder: move them over once.
+  const legacyConfig = path.join(ROOT, 'config.json');
+  const legacyCovers = path.join(ROOT, 'covers');
+  if (!fs.existsSync(CONFIG)) {
+    if (fs.existsSync(legacyConfig)) fs.renameSync(legacyConfig, CONFIG);
+    else fs.copyFileSync(DEFAULT_CONFIG, CONFIG);
+  }
+  if (!fs.existsSync(COVERS) && fs.existsSync(legacyCovers)) fs.renameSync(legacyCovers, COVERS);
+  fs.mkdirSync(COVERS, { recursive: true });
+}
+
+function readConfig() {
+  const defaults = JSON.parse(fs.readFileSync(DEFAULT_CONFIG, 'utf8'));
+  try { return { ...defaults, ...JSON.parse(fs.readFileSync(CONFIG, 'utf8')) }; } catch { return defaults; }
+}
+function editConfig(fn) {
+  let cfg = {};
+  try { cfg = JSON.parse(fs.readFileSync(CONFIG, 'utf8')); } catch { /* start fresh */ }
+  fn(cfg);
+  fs.writeFileSync(CONFIG, JSON.stringify(cfg, null, 2) + '\n');
+}
+
+// "%DESKTOP%\\Games" or "%USERPROFILE%\\Games" → real paths.
+function expandFolder(p) {
+  return p.replace(/%DESKTOP%/gi, app.getPath('desktop'))
+    .replace(/%([^%]+)%/g, (m, name) => process.env[name] ?? m);
+}
+const shortcutFolders = () => (readConfig().shortcutFolders || []).map(expandFolder);
+
+let win = null;
+let tray = null;
+let library = { games: [], shelfOrder: [] };
+let scanning = null;
+let initialScanDone = false;
+let quitting = false;
+let peeking = false;
+
+// ---------- keep the window under every other window ----------
+let SetWindowPos = null;
+try {
+  const koffi = require('koffi');
+  const user32 = koffi.load('user32.dll');
+  SetWindowPos = user32.func('bool __stdcall SetWindowPos(intptr_t hWnd, intptr_t hWndInsertAfter, int X, int Y, int cx, int cy, uint32_t uFlags)');
+} catch (e) {
+  console.warn('Desktop pinning unavailable:', e.message);
+}
+const HWND_BOTTOM = 1;
+const SWP_NOSIZE_NOMOVE_NOACTIVATE = 0x0001 | 0x0002 | 0x0010;
+const WM_WINDOWPOSCHANGED = 0x0047;
+let hwnd = 0;
+let lastSink = 0;
+
+const alive = () => win && !win.isDestroyed();
+
+function sink() {
+  if (!SetWindowPos || !alive() || quitting || peeking || !win.isVisible()) return;
+  lastSink = Date.now();
+  SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOSIZE_NOMOVE_NOACTIVATE);
+}
+
+// Bring the shelf in front of everything until you click away or launch a game.
+function peek() {
+  if (!win) return;
+  peeking = true;
+  if (!win.isVisible()) win.show();
+  win.setAlwaysOnTop(true);
+  win.focus();
+}
+function endPeek() {
+  if (!peeking || !alive()) return;
+  peeking = false;
+  win.setAlwaysOnTop(false);
+  sink();
+}
+function hideShelf() { endPeek(); win.hide(); updateTray(); }
+function showShelf() { win.showInactive(); sink(); updateTray(); }
+function quit() { quitting = true; app.quit(); }
+
+// ---------- which monitor ----------
+// config.display: "primary", "secondary" (first non-primary monitor), or a display id.
+function targetDisplay() {
+  const all = screen.getAllDisplays();
+  const primary = screen.getPrimaryDisplay();
+  const want = readConfig().display ?? 'primary';
+  if (want === 'secondary') return all.find((d) => d.id !== primary.id) || primary;
+  if (typeof want === 'number') return all.find((d) => d.id === want) || primary;
+  return primary;
+}
+function fitToScreen() {
+  if (!alive()) return;
+  const area = targetDisplay().workArea;
+  // Twice: moving between monitors with different scaling can mis-size the first call.
+  win.setBounds(area);
+  win.setBounds(area);
+  sink();
+}
+function displayMenu() {
+  const primary = screen.getPrimaryDisplay();
+  const current = targetDisplay().id;
+  // Leftmost monitor first, so the order matches how they sit on the desk.
+  return [...screen.getAllDisplays()].sort((a, b) => a.bounds.x - b.bounds.x).map((d, i) => ({
+    label: `Screen ${i + 1}${d.id === primary.id ? ' (main)' : ''}: ${d.size.width}×${d.size.height}`,
+    type: 'radio',
+    checked: d.id === current,
+    click: () => {
+      editConfig((c) => { c.display = d.id === primary.id ? 'primary' : d.id; });
+      fitToScreen();
+      updateTray();
+    },
+  }));
+}
+
+// ---------- library ----------
+function rescan() {
+  if (DEMO) { library = demo.library(); initialScanDone = true; return Promise.resolve(library); }
+  if (scanning) return scanning;
+  const t0 = Date.now();
+  scanning = scanLibrary({ configPath: CONFIG, coversDir: COVERS, shortcutFolders: shortcutFolders(), log: (m) => console.log(m) })
+    .then((lib) => {
+      console.log(`Scanned ${lib.games.length} games in ${Date.now() - t0} ms`);
+      const changed = JSON.stringify(lib) !== JSON.stringify(library);
+      library = lib;
+      if (changed) {
+        try { fs.writeFileSync(CACHE, JSON.stringify(lib)); } catch { /* ignore */ }
+        if (initialScanDone && alive()) win.webContents.send('library-changed');
+      }
+      initialScanDone = true;
+      return lib;
+    })
+    .catch((e) => { console.error('Scan failed:', e); return library; })
+    .finally(() => { scanning = null; });
+  return scanning;
+}
+
+function watchFolders() {
+  const dirs = [app.getPath('desktop'), path.join(process.env.PUBLIC || 'C:\\Users\\Public', 'Desktop'), ...shortcutFolders()];
+  let t;
+  for (const d of new Set(dirs)) {
+    try {
+      fs.watch(d, (_ev, name) => {
+        if (name && !/\.(lnk|url)$/i.test(name)) return;
+        clearTimeout(t); t = setTimeout(rescan, 1500);
+      });
+    } catch { /* folder may not exist */ }
+  }
+}
+
+const startsWithWindows = () => app.getLoginItemSettings(loginOpts).openAtLogin;
+function setStartsWithWindows(on) {
+  app.setLoginItemSettings({ openAtLogin: on, ...loginOpts });
+  updateTray();
+}
+
+// ---------- tray + menus ----------
+function trayIcon() {
+  const img = nativeImage.createFromPath(path.join(ROOT, 'assets', 'icon.png'));
+  if (!img.isEmpty()) return img.resize({ width: 32, height: 32, quality: 'best' });
+  const S = 32, buf = Buffer.alloc(S * S * 4); // fallback: draw a tiny shelf
+  const rect = (x0, y0, x1, y1, [r, g, b]) => {
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const i = (y * S + x) * 4; buf[i] = b; buf[i + 1] = g; buf[i + 2] = r; buf[i + 3] = 255;
+    }
+  };
+  rect(4, 7, 11, 25, [90, 169, 230]); rect(12, 10, 19, 25, [226, 80, 127]);
+  rect(20, 5, 27, 25, [255, 138, 61]); rect(2, 25, 30, 29, [160, 108, 68]);
+  return nativeImage.createFromBitmap(buf, { width: S, height: S });
+}
+
+// Shared by the tray menu and right-clicking empty space on the shelf.
+function settingsItems() {
+  return [
+    { label: 'Show on screen', submenu: displayMenu() },
+    { type: 'separator' },
+    ...(DEMO ? [] : [
+      { label: 'Start with Windows', type: 'checkbox', checked: startsWithWindows(), click: (i) => setStartsWithWindows(i.checked) },
+      { label: 'Open settings file', click: () => shell.openPath(CONFIG) },
+      { label: 'Open data folder', click: () => shell.openPath(DATA) },
+      { type: 'separator' },
+    ]),
+    { label: 'Quit Game Shelf', click: quit },
+  ];
+}
+
+function updateTray() {
+  if (!tray || tray.isDestroyed() || !alive()) return;
+  const visible = win.isVisible();
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: visible ? 'Bring shelf to front' : 'Show Game Shelf', click: () => (visible ? peek() : showShelf()) },
+    { label: 'Hide shelf (show desktop files)', enabled: !!visible, click: hideShelf },
+    { label: 'Refresh games', enabled: !DEMO, click: () => rescan() },
+    ...settingsItems(),
+  ]));
+}
+
+// ---------- window ----------
+function createWindow() {
+  win = new BrowserWindow({
+    ...targetDisplay().workArea,
+    frame: false,
+    show: false,
+    skipTaskbar: true,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    backgroundColor: '#0b0806',
+    title: DEMO ? 'Game Shelf (demo)' : 'Game Shelf',
+    icon: path.join(ROOT, 'assets', 'icon.ico'),
+    webPreferences: {
+      preload: path.join(ROOT, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      autoplayPolicy: 'no-user-gesture-required', // hover sounds work before the first click
+      backgroundThrottling: !(SELFTEST || SCREENSHOTS), // pause rendering while covered by games
+    },
+  });
+
+  const h = win.getNativeWindowHandle();
+  hwnd = Number(h.length >= 8 ? h.readBigUInt64LE(0) : h.readUInt32LE(0));
+  // Whenever Windows raises us (e.g. after a click), drop back to the bottom.
+  win.hookWindowMessage(WM_WINDOWPOSCHANGED, () => {
+    if (quitting || peeking || Date.now() - lastSink < 250) return;
+    setImmediate(sink);
+  });
+  win.on('closed', () => { win = null; });
+
+  win.on('blur', () => endPeek());
+  win.on('close', (e) => { if (!quitting) { e.preventDefault(); hideShelf(); } });
+  win.on('show', () => updateTray());
+  win.on('hide', () => updateTray());
+  win.once('ready-to-show', () => { win.showInactive(); fitToScreen(); updateTray(); });
+
+  // Never let the shelf navigate away or open new windows.
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+
+  win.loadFile(path.join(ROOT, 'renderer', 'index.html'));
+  if (SELFTEST) selfTest();
+  if (SCREENSHOTS) screenshotTour();
+}
+
+// ---------- automated checks ----------
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const js = (code, gesture = false) => win.webContents.executeJavaScript(code, gesture);
+async function capture(file, width = 0) {
+  let img = await win.webContents.capturePage();
+  if (width && img.getSize().width > width) img = img.resize({ width, quality: 'best' });
+  fs.writeFileSync(file, img.toPNG());
+}
+async function hoverCases(count) {
+  const points = await js(`[...document.querySelectorAll('.case')].slice(0, ${count})
+    .map((c) => { const r = c.getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)]; })`);
+  for (const [x, y] of points) { win.webContents.sendInputEvent({ type: 'mouseMove', x, y }); await sleep(150); }
+  return points;
+}
+
+// GAME_SHELF_SELFTEST=<png path>: load, report state + screenshots, then quit (never launches a game).
+// GAME_SHELF_SELFTEST_OPEN=<game key>: also open that game's case and check its back cover.
+function selfTest() {
+  const errors = [];
+  win.webContents.on('console-message', (e) => { if (e.level !== 'info' && e.level !== 'debug') errors.push(`${e.level}: ${e.message}`); });
+  win.webContents.once('did-finish-load', async () => {
+    await sleep(1700);
+    await capture(SELFTEST.replace(/\.png$/i, '-welcome.png'));
+    const welcomeText = await js(`[document.querySelector('#wHello')?.textContent, document.querySelector('#wSub')?.textContent]`);
+    await sleep(4300);
+    const state = await js(`({
+      welcomeText: ${JSON.stringify(welcomeText)},
+      welcomeGone: !document.querySelector('#welcome'),
+      soundsAtLoad: window.sfx ? window.sfx.played : null,
+      cases: document.querySelectorAll('.case').length,
+      coversLoaded: [...document.querySelectorAll('.art img')].filter((i) => i.complete && i.naturalWidth > 0).length,
+      coverImgs: document.querySelectorAll('.art img').length,
+      shelves: [...document.querySelectorAll('.shelf')].map((s) => [...s.querySelectorAll('.tag')].map((t) => t.textContent).join(' | ')),
+      fitsScreen: document.documentElement.scrollHeight <= innerHeight + 1,
+    })`);
+    await capture(SELFTEST);
+    await hoverCases(5);
+    win.webContents.sendInputEvent({ type: 'mouseMove', x: 5, y: 5 });
+    state.hover = await js(`({ audio: window.sfx.state, played: window.sfx.played })`);
+    const openKey = process.env.GAME_SHELF_SELFTEST_OPEN;
+    if (openKey) {
+      await js(`[...document.querySelectorAll('.case')].find((c) => c.dataset.key === ${JSON.stringify(openKey)})?.click()`, true);
+      await sleep(6000);
+      state.viewer = await js(`({
+        open: !!document.querySelector('.viewer.ready'),
+        flipped: !!document.querySelector('.v-card.flipped'),
+        loaded: !document.querySelector('.face.back.loading'),
+        shots: [...document.querySelectorAll('.b-shots img')].filter((i) => i.naturalWidth > 0).length,
+        features: document.querySelectorAll('.b-feat li').length,
+        specs: document.querySelectorAll('.b-specs dd').length,
+      })`);
+      await capture(SELFTEST.replace(/\.png$/i, '-open.png'));
+      await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`, true);
+      await sleep(2000);
+      state.viewer.closedAgain = await js(`!document.querySelector('.viewer')`);
+    }
+    console.log('SELFTEST ' + JSON.stringify({ ...state, demo: DEMO, pinning: !!SetWindowPos, bounds: win.getBounds(), errors }, null, 2));
+    quit();
+  });
+}
+
+// GAME_SHELF_SCREENSHOTS=<folder> (use with --demo): welcome, shelf, hover and back-cover images.
+function screenshotTour() {
+  win.webContents.once('did-finish-load', async () => {
+    fs.mkdirSync(SCREENSHOTS, { recursive: true });
+    const W = 1600;
+    await sleep(1900); await capture(path.join(SCREENSHOTS, 'welcome.png'), W);
+    await sleep(4000); await js(`document.querySelector('.toast')?.classList.remove('on')`);
+    await sleep(400); await capture(path.join(SCREENSHOTS, 'shelf.png'), W);
+    const pts = await hoverCases(3);
+    await sleep(700); await capture(path.join(SCREENSHOTS, 'hover.png'), W);
+    win.webContents.sendInputEvent({ type: 'mouseMove', x: 5, y: 5 });
+    await sleep(500);
+    await js(`document.querySelectorAll('.case')[${Math.min(2, pts.length - 1)}].click()`, true);
+    await sleep(2600); await capture(path.join(SCREENSHOTS, 'back-cover.png'), W);
+    await js(`document.querySelector('.v-card').click()`, true);
+    await sleep(1400); await capture(path.join(SCREENSHOTS, 'front-cover.png'), W);
+    console.log(`SCREENSHOTS saved to ${SCREENSHOTS}`);
+    quit();
+  });
+}
+
+// ---------- IPC ----------
+ipcMain.handle('get-library', async () => (initialScanDone ? library : rescan()));
+ipcMain.handle('get-info', () => ({ demo: DEMO }));
+
+ipcMain.handle('launch', async (_e, key) => {
+  const g = library.games.find((x) => x.key === key);
+  if (!g) throw new Error('That game is no longer installed');
+  if (DEMO) { endPeek(); return; } // demo games are fictional: nothing to start
+  if (g.file) {
+    const err = await shell.openPath(g.file);
+    if (err) throw new Error(err);
+  } else if (g.uri && g.uri.startsWith('shell:AppsFolder\\')) {
+    // Xbox / Game Pass apps start through Explorer's app folder.
+    spawn('explorer.exe', [g.uri], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  } else if (g.uri && /^(steam|uplay|com\.epicgames\.launcher):\/\//.test(g.uri)) {
+    await shell.openExternal(g.uri);
+  } else {
+    throw new Error('No way to launch this game');
+  }
+  endPeek();
+});
+
+ipcMain.on('hide-shelf', hideShelf);
+
+// Back-cover details: one request per game at a time, cached on disk by lib/details.
+const detailJobs = new Map();
+function detailsFor(key) {
+  const g = library.games.find((x) => x.key === key);
+  if (!g) return Promise.resolve(null);
+  if (DEMO) return Promise.resolve(demo.details(key));
+  if (!detailJobs.has(key)) {
+    detailJobs.set(key, getDetails({ game: g, cfg: readConfig(), coversDir: COVERS })
+      .catch((e) => { console.warn(`Details for ${g.name} failed: ${e.message}`); return null; })
+      .finally(() => setTimeout(() => detailJobs.delete(key), 0)));
+  }
+  return detailJobs.get(key);
+}
+ipcMain.handle('get-details', (_e, key) => detailsFor(key));
+
+// Fetch every game's details quietly in the background, so cases open instantly.
+async function prefetchDetails() {
+  for (const g of [...library.games]) {
+    await detailsFor(g.key);
+    await sleep(400); // stay well under Steam's rate limit
+  }
+}
+
+ipcMain.on('game-menu', (_e, key) => {
+  const g = library.games.find((x) => x.key === key);
+  if (!g) return;
+  Menu.buildFromTemplate([
+    { label: `Play ${g.name}`, click: () => win.webContents.send('play', key) },
+    {
+      label: 'Open file location',
+      enabled: !DEMO && !!(g.file || g.installDir),
+      click: () => (g.file ? shell.showItemInFolder(g.file) : shell.openPath(g.installDir)),
+    },
+    { type: 'separator' },
+    {
+      label: 'Change cover…',
+      enabled: !DEMO,
+      click: async () => {
+        const r = await dialog.showOpenDialog(win, {
+          title: `Choose a cover for ${g.name}`,
+          filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp'] }],
+          properties: ['openFile'],
+        });
+        if (r.canceled || !r.filePaths[0]) return;
+        setCustomCover(COVERS, key, r.filePaths[0]);
+        rescan();
+      },
+    },
+    { label: 'Reset cover', enabled: !DEMO, click: () => { resetCover(COVERS, key); rescan(); } },
+    { type: 'separator' },
+    {
+      label: 'Hide from shelf',
+      enabled: !DEMO,
+      click: () => {
+        editConfig((c) => { c.exclude = [...new Set([...(c.exclude || []), key])]; });
+        rescan();
+      },
+    },
+  ]).popup({ window: win });
+});
+
+ipcMain.on('shelf-menu', () => {
+  Menu.buildFromTemplate([
+    { label: 'Refresh games', enabled: !DEMO, click: () => rescan() },
+    { label: 'Hide shelf (show desktop files)', click: hideShelf },
+    ...settingsItems(),
+  ]).popup({ window: win });
+});
+
+// ---------- app lifecycle ----------
+app.on('second-instance', () => (win?.isVisible() ? peek() : showShelf()));
+
+app.whenReady().then(() => {
+  ensureData();
+
+  protocol.handle('shelf-asset', (req) => {
+    const u = new URL(req.url);
+    const base = u.hostname === 'covers' ? COVERS : null;
+    const file = base && path.normalize(path.join(base, decodeURIComponent(u.pathname)));
+    if (!file || !file.startsWith(base + path.sep)) return new Response('Not found', { status: 404 });
+    return net.fetch(pathToFileURL(file).toString());
+  });
+
+  if (!DEMO) {
+    try {
+      library = JSON.parse(fs.readFileSync(CACHE, 'utf8'));
+      initialScanDone = true;
+    } catch { /* first run: wait for the scan */ }
+  }
+  rescan().then(() => { if (!DEMO && !SELFTEST) setTimeout(prefetchDetails, 5000); });
+  createWindow();
+
+  tray = new Tray(trayIcon());
+  tray.setToolTip(`Game Shelf${DEMO ? ' (demo)' : ''}: ${HOTKEY.replace('Control', 'Ctrl')} brings it forward`);
+  tray.on('click', () => (win.isVisible() ? peek() : showShelf()));
+  updateTray();
+  globalShortcut.register(HOTKEY, () => {
+    if (!win.isVisible()) showShelf();
+    else if (peeking) { endPeek(); } else peek();
+  });
+  for (const ev of ['display-metrics-changed', 'display-added', 'display-removed']) {
+    screen.on(ev, () => { fitToScreen(); updateTray(); });
+  }
+  if (!DEMO) {
+    watchFolders();
+    // Launcher installs don't touch the desktop, so look for new ones now and then.
+    setInterval(() => rescan(), 10 * 60 * 1000);
+  }
+});
+
+app.on('before-quit', () => { quitting = true; });
+app.on('will-quit', () => globalShortcut.unregisterAll());
+app.on('window-all-closed', () => { /* stay alive in the tray */ });

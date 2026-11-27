@@ -1,0 +1,19 @@
+// The only bridge between the shelf page and the app. Covers and screenshots live in the data
+// folder (%APPDATA%\Game Shelf\covers) and are served through the shelf-asset:// protocol.
+const { contextBridge, ipcRenderer } = require('electron');
+
+const asset = (rel) => `shelf-asset://covers/${rel.split('/').map(encodeURIComponent).join('/')}`;
+
+contextBridge.exposeInMainWorld('shelfAPI', {
+  getLibrary: () => ipcRenderer.invoke('get-library'),
+  getInfo: () => ipcRenderer.invoke('get-info'),
+  launch: (game) => ipcRenderer.invoke('launch', game.key),
+  coverUrl: (file, v) => `${asset(file)}${v ? `?v=${v}` : ''}`,
+  assetUrl: asset,
+  getDetails: (key) => ipcRenderer.invoke('get-details', key),
+  onLibraryChanged: (cb) => ipcRenderer.on('library-changed', () => cb()),
+  onPlay: (cb) => ipcRenderer.on('play', (_e, key) => cb(key)),
+  gameMenu: (key) => ipcRenderer.send('game-menu', key),
+  shelfMenu: () => ipcRenderer.send('shelf-menu'),
+  hideShelf: () => ipcRenderer.send('hide-shelf'),
+});
