@@ -88,6 +88,7 @@ read or change anything on your PC.
 | **♡ Favourite** (with a case out) | Put the game on the Favourites shelf at the top, or take it off |
 | **Arrange** button (top right) | Shelves by Platform, Genre, A–Z or Most played |
 | Palette button (top right) | Theme: Walnut, Oak, Midnight, Neon or Glass |
+| Right-click the speaker button | Choose the hover sound (each one plays as you pick it) |
 | Right-click a game → **Genre** | Put it on a different genre shelf |
 | Right-click empty space | Refresh, hide the shelf, arrange shelves, choose a monitor, settings, quit |
 | Start typing | Search your games (`Esc` clears) |

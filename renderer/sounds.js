@@ -84,6 +84,54 @@
   }
 
   let lastHover = 0;
+  let hoverStyle = 'shelf';
+
+  // Hover sound styles (right-click the shelf → Hover sound).
+  const HOVER = {
+    // the case-on-wood clack from the shelf filling at start-up, a little louder
+    shelf: (t, pan) => landing(t, pan, 1.35),
+    // exactly the start-up clack
+    'shelf-quiet': (t, pan) => landing(t, pan, 1),
+    // soft fingertip tap, warm plastic "thock", micro-crinkle and an airy slide
+    asmr: (t, pan) => {
+      const pitch = rand(0.9, 1.12), out = panned(pan);
+      burst(t, { dur: 0.022, type: 'bandpass', freq: 2300 * pitch, q: 1.1, gain: 0.26, attack: 0.0015, out });
+      tone(t, { freq: 520 * pitch, freqEnd: 360 * pitch, dur: 0.075, gain: 0.11, out });
+      tone(t, { freq: 1040 * pitch, freqEnd: 900 * pitch, dur: 0.035, gain: 0.03, type: 'triangle', out });
+      for (let i = 0; i < 5; i++) {
+        burst(t + 0.012 + Math.random() * 0.07, { dur: rand(0.004, 0.008), type: 'bandpass', freq: rand(3000, 6500), q: rand(3, 6), gain: rand(0.035, 0.075), out });
+      }
+      burst(t + 0.01, { dur: 0.14, type: 'bandpass', freq: 900 * pitch, freqEnd: 1900 * pitch, q: 1.3, gain: 0.07, attack: 0.035, out });
+    },
+    // a crisp, bright plastic click
+    click: (t, pan) => {
+      const out = panned(pan);
+      burst(t, { dur: rand(0.006, 0.01), type: 'highpass', freq: rand(3400, 4400), q: 0.7, gain: 0.32, out });
+      tone(t, { freq: rand(1300, 1700), dur: 0.03, gain: 0.07, type: 'triangle', out });
+    },
+    // a hollow knock on a wooden shelf
+    wood: (t, pan) => {
+      const out = panned(pan), p = rand(0.92, 1.08);
+      tone(t, { freq: 190 * p, freqEnd: 150 * p, dur: 0.12, gain: 0.2, out });
+      tone(t, { freq: 410 * p, freqEnd: 360 * p, dur: 0.06, gain: 0.07, type: 'triangle', out });
+      burst(t, { dur: 0.02, type: 'bandpass', freq: 1200 * p, q: 1.5, gain: 0.12, out });
+    },
+    // a soft, rounded bubble pop
+    bubble: (t, pan) => {
+      const out = panned(pan), p = rand(0.9, 1.15);
+      tone(t, { freq: 320 * p, freqEnd: 820 * p, dur: 0.07, gain: 0.16, out, attack: 0.004 });
+      tone(t + 0.01, { freq: 900 * p, freqEnd: 1300 * p, dur: 0.03, gain: 0.03, type: 'triangle', out });
+    },
+    // a tiny glassy chime, pitched by where the game sits (left low, right high)
+    chime: (t, pan) => {
+      const out = panned(pan);
+      const notes = [659.25, 739.99, 830.61, 987.77, 1108.73];
+      const f = notes[Math.max(0, Math.min(4, Math.round((pan + 1) * 2)))];
+      tone(t, { freq: f, dur: 0.5, gain: 0.05, attack: 0.003, out });
+      tone(t, { freq: f * 2.01, dur: 0.18, gain: 0.012, type: 'triangle', attack: 0.002, out });
+    },
+    off: () => {},
+  };
 
   // One case landing on the wooden shelf: a soft thud, a plastic clack and a tiny settle.
   function landing(t, pan, boost = 1) {
@@ -101,7 +149,7 @@
       const now = ctx.currentTime;
       if (now - lastHover < 0.07) return; // sweeping across a shelf shouldn't machine-gun
       lastHover = now;
-      landing(now + 0.005, pan, 1.35);
+      (HOVER[hoverStyle] || HOVER.shelf)(now + 0.005, pan);
     },
     // Welcome screen, timed to its animation: three cases set down (0.1 / 0.22 / 0.34 s), the
     // shelf light flickers on (~0.85 s), then a warm chord chime over a soft room swell (~1 s).
@@ -181,6 +229,10 @@
     get state() { return ctx ? ctx.state : 'idle'; },
     get played() { return { ...played }; }, // how many times each sound ran (for the self-test)
     get enabled() { return enabled; },
+    get hoverStyle() { return hoverStyle; },
+    set hoverStyle(v) { hoverStyle = HOVER[v] ? v : 'shelf'; },
+    // play the current hover sound now (menu preview), ignoring the sweep limiter
+    previewHover() { lastHover = 0; window.sfx.hover(0); },
     set enabled(v) {
       enabled = !!v;
       try { localStorage.setItem(KEY, enabled ? 'on' : 'off'); } catch { /* ignore */ }

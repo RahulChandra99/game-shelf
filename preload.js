@@ -20,4 +20,6 @@ contextBridge.exposeInMainWorld('shelfAPI', {
   toggleFavourite: (key) => ipcRenderer.send('toggle-favourite', key),
   arrangeMenu: () => ipcRenderer.send('arrange-menu'),
   themeMenu: () => ipcRenderer.send('theme-menu'),
+  hoverMenu: () => ipcRenderer.send('hover-menu'),
+  onHoverSound: (cb) => ipcRenderer.on('hover-sound', (_e, id) => cb(id)),
 });

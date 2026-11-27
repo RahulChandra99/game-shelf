@@ -38,6 +38,8 @@
     toggleFavourite: null,
     arrangeMenu: null,
     themeMenu: null,
+    hoverMenu: null,
+    onHoverSound: () => {},
   };
 
   const noop = () => {};
@@ -633,7 +635,14 @@
     const sync = () => b.setAttribute('aria-pressed', String(sfx.enabled));
     sync();
     b.onclick = () => { sfx.enabled = !sfx.enabled; sync(); if (sfx.enabled) sfx.flip(); };
+    // right-click the speaker to choose the hover sound
+    if (api.hoverMenu) b.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); api.hoverMenu(); });
+    b.title = 'Sounds on/off · right-click to choose the hover sound';
   }
+  api.onHoverSound((id) => {
+    lib.hoverSound = id; sfx.hoverStyle = id;
+    if (id !== 'off' && sfx.previewHover) { if (!sfx.enabled) toast('Sounds are off: click the speaker button to hear them'); else sfx.previewHover(); }
+  });
   api.onLaunchStatus((s) => { if (viewer && viewer.onStatus) viewer.onStatus(s); });
   api.onPlay(async (key) => {
     const c = [...document.querySelectorAll('.case')].find((x) => x.dataset.key === key);
@@ -646,6 +655,7 @@
   const ARRANGE_LABEL = { platform: 'Platform', genre: 'Genre', az: 'A–Z', played: 'Most played' };
   function syncArrange() {
     applyTheme(lib.theme);
+    if (lib.hoverSound) sfx.hoverStyle = lib.hoverSound;
     const l = $('#arrangeLabel');
     if (l) l.textContent = ARRANGE_LABEL[lib.arrange] || 'Platform';
     if (lib.arrange !== 'genre') return Promise.resolve();

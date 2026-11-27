@@ -351,6 +351,14 @@ function selfTest() {
       }
       await js(`document.documentElement.dataset.theme = ${JSON.stringify(readConfig().theme || 'walnut')}`);
     }
+    if (process.env.GAME_SHELF_SELFTEST_SOUNDS) { // play every hover style once
+      for (const [id] of HOVER_SOUNDS) {
+        await js(`window.sfx.hoverStyle = ${JSON.stringify(id)}; window.sfx.previewHover()`);
+        await sleep(450);
+      }
+      state.hoverStyles = await js(`window.sfx.played.hover || 0`);
+      await js(`window.sfx.hoverStyle = ${JSON.stringify(readConfig().hoverSound || 'shelf')}`);
+    }
     await hoverCases(5);
     win.webContents.sendInputEvent({ type: 'mouseMove', x: 5, y: 5 });
     state.hover = await js(`({ audio: window.sfx.state, played: window.sfx.played })`);
@@ -412,11 +420,22 @@ function screenshotTour() {
 function withPrefs(lib) {
   const c = readConfig();
   return { ...lib, favourites: c.favourites || [], plays: c.plays || {}, arrange: c.arrange || 'platform',
-    genreOverride: c.genre || {}, theme: c.theme || 'walnut' };
+    genreOverride: c.genre || {}, theme: c.theme || 'walnut', hoverSound: c.hoverSound || 'shelf' };
 }
 ipcMain.handle('get-library', async () => withPrefs(initialScanDone ? library : await rescan()));
 
 const ARRANGE = [['platform', 'Platform'], ['genre', 'Genre'], ['az', 'A–Z'], ['played', 'Most played']];
+const HOVER_SOUNDS = [['shelf', 'Shelf clack (louder)'], ['shelf-quiet', 'Shelf clack (as at start-up)'], ['asmr', 'Soft ASMR tap'],
+  ['click', 'Crisp click'], ['wood', 'Wooden knock'], ['bubble', 'Bubble pop'], ['chime', 'Little chime'], ['off', 'None']];
+function setHoverSound(id) {
+  editConfig((c) => { c.hoverSound = id; });
+  if (alive()) win.webContents.send('hover-sound', id); // switch and play it once, as a preview
+}
+const hoverItems = () => {
+  const cur = readConfig().hoverSound || 'shelf';
+  return HOVER_SOUNDS.map(([id, label]) => ({ label, type: 'radio', checked: cur === id, click: () => setHoverSound(id) }));
+};
+ipcMain.on('hover-menu', () => Menu.buildFromTemplate(hoverItems()).popup({ window: win }));
 const THEMES = [['walnut', 'Walnut'], ['oak', 'Oak'], ['midnight', 'Midnight'], ['neon', 'Neon'], ['glass', 'Glass']];
 function setTheme(id) { editConfig((c) => { c.theme = id; }); refreshPage(); }
 const themeItems = () => {
@@ -612,6 +631,7 @@ ipcMain.on('shelf-menu', () => {
     { label: 'Hide shelf (show desktop files)', click: hideShelf },
     { label: 'Arrange shelves by', submenu: arrangeItems() },
     { label: 'Theme', submenu: themeItems() },
+    { label: 'Hover sound', submenu: hoverItems() },
     ...settingsItems(),
   ]).popup({ window: win });
 });
