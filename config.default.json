@@ -13,5 +13,7 @@
   "shelf": {},
   "shelfOrder": ["Steam", "Epic Games", "Ubisoft Connect", "Xbox", "PC", "Emulated"],
   "favourites": [],
-  "arrange": "platform"
+  "arrange": "platform",
+  "genre": {},
+  "theme": "walnut"
 }

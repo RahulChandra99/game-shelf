@@ -85,31 +85,23 @@
 
   let lastHover = 0;
 
+  // One case landing on the wooden shelf: a soft thud, a plastic clack and a tiny settle.
+  function landing(t, pan, boost = 1) {
+    const out = panned(pan);
+    const pitch = rand(0.88, 1.15);
+    tone(t, { freq: 230 * pitch, freqEnd: 140 * pitch, dur: 0.08, gain: 0.08 * boost, out });
+    burst(t, { dur: 0.016, type: 'bandpass', freq: 2200 * pitch, q: 1.2, gain: rand(0.08, 0.13) * boost, out });
+    burst(t + rand(0.025, 0.04), { dur: 0.008, type: 'bandpass', freq: 3200 * pitch, q: 2, gain: 0.03 * boost, out });
+  }
+
   const sounds = {
-    // ASMR-style lift: a close, soft fingertip tap on the case, a warm low "thock" from the
-    // plastic body, a gentle micro-crinkle and an airy slide, placed in stereo where the game sits.
-    // pan: -1 (left of screen) … 1 (right).
+    // Hover: the same case-on-wood clack as the shelf filling up at start-up, placed in stereo
+    // where the game sits. pan: -1 (left of screen) … 1 (right).
     hover(pan = 0) {
       const now = ctx.currentTime;
       if (now - lastHover < 0.07) return; // sweeping across a shelf shouldn't machine-gun
       lastHover = now;
-      const t = now + 0.005;
-      const pitch = rand(0.9, 1.12);
-      const out = panned(pan);
-
-      // soft tap: rounded, mid-range rather than a bright tick
-      burst(t, { dur: 0.022, type: 'bandpass', freq: 2300 * pitch, q: 1.1, gain: 0.26, attack: 0.0015, out });
-      // warm body "thock"
-      tone(t, { freq: 520 * pitch, freqEnd: 360 * pitch, dur: 0.075, gain: 0.11, out });
-      tone(t, { freq: 1040 * pitch, freqEnd: 900 * pitch, dur: 0.035, gain: 0.03, type: 'triangle', out });
-      // micro-crinkle, like a fingertip over textured plastic
-      for (let i = 0; i < 5; i++) {
-        burst(t + 0.012 + Math.random() * 0.07, {
-          dur: rand(0.004, 0.008), type: 'bandpass', freq: rand(3000, 6500), q: rand(3, 6), gain: rand(0.035, 0.075), out,
-        });
-      }
-      // airy slide as it lifts
-      burst(t + 0.01, { dur: 0.14, type: 'bandpass', freq: 900 * pitch, freqEnd: 1900 * pitch, q: 1.3, gain: 0.07, attack: 0.035, out });
+      landing(now + 0.005, pan, 1.35);
     },
     // Welcome screen, timed to its animation: three cases set down (0.1 / 0.22 / 0.34 s), the
     // shelf light flickers on (~0.85 s), then a warm chord chime over a soft room swell (~1 s).
@@ -140,14 +132,7 @@
     // drops: [{ delay (seconds from now), pan (-1 … 1) }], one per case.
     shelfIn(drops = []) {
       const t0 = ctx.currentTime + 0.05;
-      for (const d of drops.slice(0, 60)) {
-        const t = t0 + d.delay;
-        const out = panned(d.pan);
-        const pitch = rand(0.88, 1.15);
-        tone(t, { freq: 230 * pitch, freqEnd: 140 * pitch, dur: 0.08, gain: 0.08, out });      // soft thud on the wood
-        burst(t, { dur: 0.016, type: 'bandpass', freq: 2200 * pitch, q: 1.2, gain: rand(0.08, 0.13), out }); // plastic clack
-        burst(t + rand(0.025, 0.04), { dur: 0.008, type: 'bandpass', freq: 3200 * pitch, q: 2, gain: 0.03, out }); // tiny settle
-      }
+      for (const d of drops.slice(0, 60)) landing(t0 + d.delay, d.pan);
     },
     // Sliding the case out from between its neighbours and gripping it.
     pick() {
@@ -174,6 +159,13 @@
       click(pop, 0.55, 5200);
       tone(pop, { freq: 2900, freqEnd: 2500, dur: 0.09, gain: 0.08 });
       burst(pop + 0.01, { dur: 0.05, type: 'bandpass', freq: 5200, q: 3, gain: 0.12 });
+    },
+    // The disc spinning up in the drive: a rising, airy whir.
+    spin() {
+      const t = ctx.currentTime + 0.01;
+      burst(t, { dur: 2.3, type: 'bandpass', freq: 260, freqEnd: 1400, q: 1.1, gain: 0.045, attack: 0.5 });
+      tone(t, { freq: 70, freqEnd: 190, dur: 2.2, gain: 0.025, attack: 0.4 });
+      tone(t + 0.2, { freq: 140, freqEnd: 380, dur: 1.9, gain: 0.008, type: 'triangle', attack: 0.4 });
     },
     // Setting the case back down on the shelf.
     land() {

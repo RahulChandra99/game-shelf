@@ -14,6 +14,12 @@
   };
   const RECENT_KEY = 'gameShelf.recent';
   const PREVIEW = !window.shelfAPI;
+  function applyTheme(t) {
+    const theme = ['walnut', 'oak', 'midnight', 'neon', 'glass'].includes(t) ? t : 'walnut';
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem('gameShelf.theme', theme); } catch { /* ignore */ }
+  }
+  try { applyTheme(localStorage.getItem('gameShelf.theme')); } catch { applyTheme('walnut'); }
 
   // In the app, preload.js exposes window.shelfAPI. Opened as a plain web page it shows an empty shelf.
   const api = window.shelfAPI || {
@@ -30,6 +36,7 @@
     hideShelf: null,
     toggleFavourite: null,
     arrangeMenu: null,
+    themeMenu: null,
   };
 
   const noop = () => {};
@@ -132,7 +139,7 @@
     if (mode === 'genre') {
       const by = new Map();
       for (const g of pool) {
-        const n = genreOf.get(g.key) || 'Other';
+        const n = (lib.genreOverride || {})[g.key] || genreOf.get(g.key) || 'Other';
         if (!by.has(n)) by.set(n, []);
         by.get(n).push(g);
       }
@@ -189,7 +196,7 @@
       const queue = [...todo];
       const worker = async () => {
         for (let g; (g = queue.shift());) {
-          try { const d = await api.getDetails(g.key); genreOf.set(g.key, primaryGenre(d && d.genres) || 'Other'); } catch { genreOf.set(g.key, 'Other'); }
+          try { const d = await api.getDetails(g.key); genreOf.set(g.key, (d && d.genre) || primaryGenre(d && d.genres) || 'Other'); } catch { genreOf.set(g.key, 'Other'); }
         }
       };
       await Promise.all([worker(), worker(), worker()]);
@@ -293,56 +300,6 @@
     c.addEventListener('click', () => openCase(g, c));
     if (api.gameMenu) c.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); api.gameMenu(g.key); });
     return c;
-  }
-
-  // ---------- launch: the case flies off the shelf ----------
-  async function launch(g, caseEl) {
-    if (launching) return;
-    launching = true;
-    const accent = getComputedStyle(caseEl).getPropertyValue('--accent');
-    const from = caseEl.querySelector('.tilt').getBoundingClientRect();
-    const h = Math.min(innerHeight * .52, 560), w = h / 1.5;
-    const to = { left: (innerWidth - w) / 2, top: innerHeight * .4 - h / 2, width: w, height: h };
-
-    const flyer = el('div', 'flyer'); flyer.style.setProperty('--accent', accent);
-    Object.assign(flyer.style, { left: `${to.left}px`, top: `${to.top}px`, width: `${w}px`, height: `${h}px` });
-    flyer.appendChild(artNode(g));
-    document.body.appendChild(flyer);
-    caseEl.style.visibility = 'hidden';
-    sfx.pick();
-    setTimeout(() => sfx.play(), 650);
-
-    const dx = from.left - to.left, dy = from.top - to.top, sc = from.width / w;
-    const start = `translate(${dx}px, ${dy}px) scale(${sc})`;
-    flyer.style.transformOrigin = '0 0';
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const fly = flyer.animate([
-      { transform: `${start} perspective(900px) rotateY(0deg)` },
-      { transform: `translate(${dx * .5}px, ${dy * .5 - 80}px) scale(${(sc + 1) / 2 * 1.08}) perspective(900px) rotateY(-22deg)`, offset: .45 },
-      { transform: 'none' },
-    ], { duration: reduce ? 1 : 750, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' });
-
-    const lb = $('#launch');
-    $('#launchBg').style.backgroundImage = g.cover ? `url("${api.coverUrl(g.cover, g.coverV)}")` : `linear-gradient(hsl(${hue(g.name)},50%,30%), #000)`;
-    $('#launchTitle').textContent = g.name;
-    lb.style.setProperty('--accent', accent);
-    lb.classList.add('on');
-
-    // remember as recently played
-    store.set([g.key, ...store.get().filter((k) => k !== g.key)].slice(0, 8));
-
-    await fly.finished;
-    try { await api.launch(g); } catch (e) { toast(`Couldn't start ${g.name}: ${e.message || e}`); }
-    await new Promise((r) => setTimeout(r, 1700));
-
-    lb.classList.remove('on');
-    const back = flyer.animate([{ transform: 'none', opacity: 1 }, { transform: start, opacity: .9 }],
-      { duration: reduce ? 1 : 500, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' });
-    await back.finished;
-    flyer.remove();
-    caseEl.style.visibility = '';
-    launching = false;
-    if (filter === 'All' && !searchEl.value) render();
   }
 
   // ---------- case viewer: pull the case off the shelf and turn it over ----------
@@ -536,18 +493,65 @@
     if (pendingRender) { pendingRender = false; renderChips(); render(); }
   }
 
+  // The open case: the inside tray with the game's disc, and the front cover as a lid on a hinge.
+  function discStage(g) {
+    const st = el('div', 'open-case');
+    const tray = el('div', 'oc-tray');
+    tray.append(el('div', 'oc-clips'), el('div', 'oc-hub'));
+    const disc = el('div', 'oc-disc');
+    const label = el('div', 'oc-label');
+    if (g.cover) label.style.backgroundImage = `url("${api.coverUrl(g.cover, g.coverV)}")`;
+    else if (window.sceneArt) label.innerHTML = window.sceneArt(g.name, 300, 300);
+    else label.style.background = `hsl(${hue(g.name)}, 50%, 35%)`;
+    disc.append(label, el('div', 'oc-sheen'), el('div', 'oc-ring'));
+    tray.appendChild(disc);
+    const lid = el('div', 'oc-lid');
+    const front = el('div', 'oc-lid-front');
+    const art = el('div', 'art'); art.appendChild(artNode(g));
+    front.append(art, el('div', 'spine'), el('div', 'shine'));
+    const inside = el('div', 'oc-lid-inside');
+    if (g.cover) inside.style.backgroundImage = `linear-gradient(rgba(8,8,10,.62), rgba(8,8,10,.8)), url("${api.coverUrl(g.cover, g.coverV)}")`;
+    lid.append(front, inside);
+    st.append(tray, lid);
+    return st;
+  }
+
+  // Play: the case turns to its front, the lid swings open, the disc lifts and spins while the
+  // game starts, then everything closes up and goes back on the shelf.
   async function playFromViewer() {
     if (!viewer || viewer.closing || viewer.playing) return;
     const vw = viewer;
+    const quick = reduceMotion();
     vw.playing = true;
     vw.v.classList.remove('ready');
+    if (vw.card.classList.contains('flipped')) {
+      vw.card.classList.remove('flipped'); sfx.flip();
+      await wait(quick ? 0 : 750);
+    }
+    const stage = discStage(vw.g);
+    vw.card.parentNode.appendChild(stage);
+    vw.card.style.visibility = 'hidden';
     vw.v.classList.add('playing');
-    vw.card.classList.remove('flipped');
-    sfx.play();
     store.set([vw.g.key, ...store.get().filter((k) => k !== vw.g.key)].slice(0, 8));
+
+    await wait(40);
+    stage.classList.add('open');
+    sfx.play();                                    // case snaps open, disc pops off the hub
+    await wait(quick ? 0 : 620);
+    stage.classList.add('spin');
+    if (sfx.spin) sfx.spin();                      // disc spinning up
+    const started = performance.now();
     try { await api.launch(vw.g); } catch (e) { toast(`Couldn't start ${vw.g.name}: ${e.message || e}`); }
-    await wait(1800);
+    await wait(Math.max(0, 2600 - (performance.now() - started)));
+
     vw.v.classList.remove('playing');
+    stage.classList.remove('spin');
+    await wait(quick ? 0 : 420);
+    stage.classList.remove('open');
+    await wait(quick ? 0 : 640);
+    sfx.land();
+    vw.card.style.visibility = '';
+    stage.remove();
     await closeCase();
     if (filter === 'All' && !searchEl.value) render();
   }
@@ -595,6 +599,10 @@
     });
   }
   {
+    const t = $('#themeBtn');
+    if (api.themeMenu) t.onclick = () => api.themeMenu(); else t.hidden = true;
+  }
+  {
     const b = $('#arrangeBtn');
     if (api.arrangeMenu) b.onclick = () => api.arrangeMenu(); else b.hidden = true;
   }
@@ -607,14 +615,17 @@
     sync();
     b.onclick = () => { sfx.enabled = !sfx.enabled; sync(); if (sfx.enabled) sfx.flip(); };
   }
-  api.onPlay((key) => {
+  api.onPlay(async (key) => {
     const c = [...document.querySelectorAll('.case')].find((x) => x.dataset.key === key);
     const g = lib.games.find((x) => x.key === key);
-    if (c && g) launch(g, c);
+    if (!c || !g || viewer || launching) return;
+    await openCase(g, c);
+    playFromViewer();
   });
 
   const ARRANGE_LABEL = { platform: 'Platform', genre: 'Genre', az: 'A–Z', played: 'Most played' };
   function syncArrange() {
+    applyTheme(lib.theme);
     const l = $('#arrangeLabel');
     if (l) l.textContent = ARRANGE_LABEL[lib.arrange] || 'Platform';
     if (lib.arrange !== 'genre') return Promise.resolve();

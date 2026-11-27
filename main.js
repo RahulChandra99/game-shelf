@@ -13,6 +13,7 @@ const os = require('os');
 const { pathToFileURL } = require('url');
 const { spawn } = require('child_process');
 const { scanLibrary, setCustomCover, resetCover } = require('./lib/library');
+const { GENRE_NAMES } = require('./lib/genres');
 const { getDetails } = require('./lib/details');
 const demo = require('./lib/demo');
 
@@ -338,6 +339,14 @@ function selfTest() {
       fitsScreen: document.documentElement.scrollHeight <= innerHeight + 1,
     })`);
     await capture(SELFTEST);
+    if (process.env.GAME_SHELF_SELFTEST_THEMES) { // one screenshot per theme
+      for (const [id] of THEMES) {
+        await js(`document.documentElement.dataset.theme = ${JSON.stringify(id)}`);
+        await sleep(400);
+        await capture(SELFTEST.replace(/\.png$/i, `-theme-${id}.png`));
+      }
+      await js(`document.documentElement.dataset.theme = ${JSON.stringify(readConfig().theme || 'walnut')}`);
+    }
     await hoverCases(5);
     win.webContents.sendInputEvent({ type: 'mouseMove', x: 5, y: 5 });
     state.hover = await js(`({ audio: window.sfx.state, played: window.sfx.played })`);
@@ -354,9 +363,19 @@ function selfTest() {
         specs: document.querySelectorAll('.b-specs dd').length,
       })`);
       await capture(SELFTEST.replace(/\.png$/i, '-open.png'));
-      await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`, true);
-      await sleep(2000);
-      state.viewer.closedAgain = await js(`!document.querySelector('.viewer')`);
+      if (DEMO && process.env.GAME_SHELF_SELFTEST_PLAY) {
+        // Demo games are fictional, so pressing Play starts nothing: safe to film the disc spinning.
+        await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))`, true);
+        await sleep(1900);
+        state.play = await js(`({ open: !!document.querySelector('.open-case.open'), spinning: !!document.querySelector('.open-case.spin') })`);
+        await capture(SELFTEST.replace(/\.png$/i, '-play.png'));
+        await sleep(5000);
+        state.play.closedAgain = await js(`!document.querySelector('.viewer')`);
+      } else {
+        await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`, true);
+        await sleep(2000);
+        state.viewer.closedAgain = await js(`!document.querySelector('.viewer')`);
+      }
     }
     console.log('SELFTEST ' + JSON.stringify({ ...state, demo: DEMO, pinning: !!SetWindowPos, bounds: win.getBounds(), errors }, null, 2));
     quit();
@@ -388,11 +407,19 @@ function screenshotTour() {
 // The library plus the viewer's own choices: favourites, play counts and shelf arrangement.
 function withPrefs(lib) {
   const c = readConfig();
-  return { ...lib, favourites: c.favourites || [], plays: c.plays || {}, arrange: c.arrange || 'platform' };
+  return { ...lib, favourites: c.favourites || [], plays: c.plays || {}, arrange: c.arrange || 'platform',
+    genreOverride: c.genre || {}, theme: c.theme || 'walnut' };
 }
 ipcMain.handle('get-library', async () => withPrefs(initialScanDone ? library : await rescan()));
 
 const ARRANGE = [['platform', 'Platform'], ['genre', 'Genre'], ['az', 'A–Z'], ['played', 'Most played']];
+const THEMES = [['walnut', 'Walnut'], ['oak', 'Oak'], ['midnight', 'Midnight'], ['neon', 'Neon'], ['glass', 'Glass']];
+function setTheme(id) { editConfig((c) => { c.theme = id; }); refreshPage(); }
+const themeItems = () => {
+  const cur = readConfig().theme || 'walnut';
+  return THEMES.map(([id, label]) => ({ label, type: 'radio', checked: cur === id, click: () => setTheme(id) }));
+};
+ipcMain.on('theme-menu', () => Menu.buildFromTemplate(themeItems()).popup({ window: win }));
 const refreshPage = () => { if (win && !win.isDestroyed()) win.webContents.send('library-changed'); };
 function toggleFavourite(key) {
   editConfig((c) => {
@@ -465,6 +492,18 @@ ipcMain.on('game-menu', (_e, key) => {
       click: () => toggleFavourite(key),
     },
     {
+      label: 'Genre',
+      submenu: (() => {
+        const cur = (readConfig().genre || {})[key];
+        const set = (v) => { editConfig((c) => { c.genre = { ...(c.genre || {}) }; if (v) c.genre[key] = v; else delete c.genre[key]; }); refreshPage(); };
+        return [
+          { label: 'Automatic', type: 'radio', checked: !cur, click: () => set(null) },
+          { type: 'separator' },
+          ...GENRE_NAMES.filter((n) => n !== 'Other').map((n) => ({ label: n, type: 'radio', checked: cur === n, click: () => set(n) })),
+        ];
+      })(),
+    },
+    {
       label: 'Open file location',
       enabled: !DEMO && !!(g.file || g.installDir),
       click: () => (g.file ? shell.showItemInFolder(g.file) : shell.openPath(g.installDir)),
@@ -502,6 +541,7 @@ ipcMain.on('shelf-menu', () => {
     { label: 'Refresh games', enabled: !DEMO, click: () => rescan() },
     { label: 'Hide shelf (show desktop files)', click: hideShelf },
     { label: 'Arrange shelves by', submenu: arrangeItems() },
+    { label: 'Theme', submenu: themeItems() },
     ...settingsItems(),
   ]).popup({ window: win });
 });

@@ -21,6 +21,7 @@
 - **Your desktop becomes a game shelf.** A full-screen shelf sits *behind* all your windows, like a
   wallpaper you can click. Arrange the shelves by **platform, genre, A–Z or most played**.
 - **Favourites:** heart a game and it gets its own shelf at the top.
+- **Five themes:** Walnut, Oak, Midnight, Neon and Glass shelves, from the palette button.
 - **Finds your games automatically:** shortcuts on your desktop (or any folder you choose) plus games
   installed through **Steam, Epic Games, Ubisoft Connect and Xbox / Game Pass**. A game that's in two
   places shows up once; uninstalled games drop off by themselves.
@@ -29,9 +30,11 @@
   emulated and older PC games) get theirs from **Wikipedia and Wikidata**. Only if both come up empty
   does a game get generated poster art.
 - **Pick up a case and turn it over.** Hover to lift a case off the shelf; click to take it out and
-  flip it to the back cover; press Play to launch.
-- **Sound design:** a welcome chime, cases landing as the shelf fills, soft ASMR-style hover taps,
-  plastic crackle when you flip a case, a snap and disc pop when you press Play. One button mutes it all.
+  flip it to the back cover; press Play and the case swings open while the game's disc (printed with
+  its cover art) spins up as the game loads.
+- **Sound design:** a welcome chime, cases landing as the shelf fills (and the same clack as you hover
+  over a game), plastic crackle when you flip a case, a snap, disc pop and spin-up whir when you press
+  Play. One button mutes it all.
 - **Lives quietly in the tray:** start with Windows, pick which monitor it uses, `Ctrl+Alt+G` brings
   it to the front from anywhere.
 
@@ -84,6 +87,8 @@ read or change anything on your PC.
 | Right-click a game | Play, add to Favourites, open its folder, change or reset its cover, hide it |
 | **♡ Favourite** (with a case out) | Put the game on the Favourites shelf at the top, or take it off |
 | **Arrange** button (top right) | Shelves by Platform, Genre, A–Z or Most played |
+| Palette button (top right) | Theme: Walnut, Oak, Midnight, Neon or Glass |
+| Right-click a game → **Genre** | Put it on a different genre shelf |
 | Right-click empty space | Refresh, hide the shelf, arrange shelves, choose a monitor, settings, quit |
 | Start typing | Search your games (`Esc` clears) |
 | `Ctrl+Alt+G` | Bring the shelf in front of everything; click away and it drops back |
@@ -114,7 +119,8 @@ games on a drive that's just unplugged stay on the shelf.
 
 Shelves: **Steam**, **Epic Games**, **Ubisoft Connect**, **Xbox**, **PC** (plain `.exe` shortcuts) and
 **Emulated** (shortcuts to common emulators). Use the **Arrange** button to sort them by **Genre**
-(from each game's store or Wikipedia genres), **A–Z**, or **Most played** (counted each time you
+(from each game's Steam player tags, such as Survival, Shooter or Stealth, or its Wikipedia genres;
+right-click a game → **Genre** to change one), **A–Z**, or **Most played** (counted each time you
 launch from the shelf) instead. **Favourites** and **Recently Played** always sit on top.
 
 ## Settings
@@ -153,6 +159,10 @@ settings file**. Changes apply on the next refresh or restart. Everything is opt
 
   // How the shelves are arranged: "platform", "genre", "az" or "played" (the Arrange button sets it).
   "arrange": "platform",
+  // Your own genre for a game, overriding the automatic one (right-click → Genre fills this in).
+  "genre": { "Some Game": "Stealth" },
+  // Shelf style: "walnut", "oak", "midnight", "neon" or "glass" (the palette button sets it).
+  "theme": "walnut",
   // Games on the Favourites shelf (the ♡ Favourite button fills this in).
   "favourites": ["Some Game"],
 
@@ -231,6 +241,7 @@ it's built on your machine from this source code.
 | `lib/library.js` | Builds the game list, de-duplicates it and fetches covers |
 | `lib/details.js` | Back-cover details from the Steam store, cached |
 | `lib/wiki.js` | Covers and back-cover details from Wikipedia / Wikidata for games Steam doesn't have |
+| `lib/genres.js` | Picks one shelf genre per game from its Steam player tags or Wikipedia genres |
 | `lib/demo.js` | The fictional demo library |
 | `renderer/` | The shelf itself: layout and animations (`shelf.js`, `style.css`), sounds synthesized with Web Audio (`sounds.js`), generated poster art (`art.js`) |
 | `scripts/` | Setup helpers: Start menu shortcut, icon, screenshots |
