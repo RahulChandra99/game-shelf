@@ -210,7 +210,7 @@
           <li><b>Any .exe:</b> right-click it → <i>Show more options</i> → <i>Create shortcut</i>.</li>
         </ul>`),
       html('li', '', `<b>Drag the shortcut into ${where}.</b> It shows up on the shelf within a couple of seconds.`),
-      html('li', '', '<b>That\'s it.</b> Cover art, back covers and genres are found automatically. If one looks wrong, right-click the game → <i>Change cover…</i>'),
+      html('li', '', '<b>That\'s it.</b> Cover art, back covers and genres are found automatically. If one looks wrong, right-click the game → <i>Choose the right game…</i>'),
     );
     box.appendChild(ol);
     if (folder) {

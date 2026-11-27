@@ -126,7 +126,7 @@ read or change anything on your PC.
 | Click the case / `Space` | Flip it again |
 | **Play** / `Enter` | Launch the game |
 | `Esc` or click outside | Put the case back |
-| Right-click a game | Play, add to Favourites, open its folder, change or reset its cover, hide it |
+| Right-click a game | Play, add to Favourites, set its genre, open its folder, fix its cover, hide it |
 | **♡ Favourite** (with a case out) | Put the game on the Favourites shelf at the top, or take it off |
 | **Arrange** button (top right) | Shelves by Platform, Genre, A–Z or Most played |
 | **?** button (top right) | The setup guide: where games come from, and a tour of the shelf |
@@ -216,7 +216,15 @@ settings file**. Changes apply on the next refresh or restart. Everything is opt
 }
 ```
 
-Custom covers: right-click a game → **Change cover…** and pick any image.
+### Fixing a cover
+
+Right-click the game:
+
+- **Find cover again:** forgets this game's cover and back cover and looks them up again straight
+  away (Steam first, then Wikipedia).
+- **Choose the right game…:** search by name and see matching covers from Steam and Wikipedia side by
+  side; click the right one. It's remembered for that game, and the back cover follows it.
+- **Use my own image…:** any picture on your PC, for example one you saved from an image search.
 
 ## Privacy
 
@@ -257,9 +265,9 @@ Missing: put a shortcut to it on your desktop or in a folder listed in `shortcut
 <details>
 <summary><b>Wrong cover art</b></summary>
 
-Right-click the game → **Change cover…** to use any image (for example one you found with an image
-search). Or point the lookup at the right game: its Steam app ID under `steamIds` (the number in its
-Steam store URL), or its Wikipedia article title under `wikipedia`. Then right-click → **Reset cover**.
+Right-click the game → **Choose the right game…** and click the correct cover, or **Use my own
+image…** for any picture. (Under the hood, the first one saves the Steam app ID under `steamIds` or the
+Wikipedia article under `wikipedia` in your settings, which you can also edit by hand.)
 </details>
 
 <details>

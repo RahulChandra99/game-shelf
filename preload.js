@@ -34,4 +34,8 @@ contextBridge.exposeInMainWorld('shelfAPI', {
     done: () => ipcRenderer.send('setup-done'),
   },
   onShowGuide: (cb) => ipcRenderer.on('show-guide', () => cb()),
+  coverSearch: (term) => ipcRenderer.invoke('cover-search', term),
+  coverPick: (key, choice) => ipcRenderer.invoke('cover-pick', { key, ...choice }),
+  onCoverPicker: (cb) => ipcRenderer.on('cover-picker', (_e, key) => cb(key)),
+  onCoverStatus: (cb) => ipcRenderer.on('cover-status', (_e, s) => cb(s)),
 });

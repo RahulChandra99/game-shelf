@@ -12,7 +12,8 @@ const fs = require('fs');
 const os = require('os');
 const { pathToFileURL } = require('url');
 const { spawn, execFile } = require('child_process');
-const { scanLibrary, setCustomCover, resetCover } = require('./lib/library');
+const { scanLibrary, setCustomCover, resetCover, steamCandidates } = require('./lib/library');
+const { wikiCandidates } = require('./lib/wiki');
 const { GENRE_NAMES } = require('./lib/genres');
 const { getDetails } = require('./lib/details');
 const demo = require('./lib/demo');
@@ -80,7 +81,7 @@ function editConfig(fn) {
   fs.writeFileSync(CONFIG, JSON.stringify(cfg, null, 2) + '\n');
 }
 
-// "%DESKTOP%\\Games" or "%USERPROFILE%\\Games" → real paths.
+// "%DESKTOP%\\Games" or "%USERPROFILE%\\Games" â†’ real paths.
 function expandFolder(p) {
   return p.replace(/%DESKTOP%/gi, app.getPath('desktop'))
     .replace(/%([^%]+)%/g, (m, name) => process.env[name] ?? m);
@@ -164,7 +165,7 @@ function displayMenu() {
   const current = targetDisplay().id;
   // Leftmost monitor first, so the order matches how they sit on the desk.
   return [...screen.getAllDisplays()].sort((a, b) => a.bounds.x - b.bounds.x).map((d, i) => ({
-    label: `Screen ${i + 1}${d.id === primary.id ? ' (main)' : ''}: ${d.size.width}×${d.size.height}`,
+    label: `Screen ${i + 1}${d.id === primary.id ? ' (main)' : ''}: ${d.size.width}Ã—${d.size.height}`,
     type: 'radio',
     checked: d.id === current,
     click: () => {
@@ -239,7 +240,7 @@ function trayIcon() {
 // Shared by the tray menu and right-clicking empty space on the shelf.
 function settingsItems() {
   return [
-    { label: 'Setup guide…', click: () => showGuide() },
+    { label: 'Setup guideâ€¦', click: () => showGuide() },
     { label: 'Show on screen', submenu: displayMenu() },
     { type: 'separator' },
     ...(DEMO ? [] : [
@@ -394,6 +395,23 @@ function selfTest() {
         state.viewer.closedAgain = await js(`!document.querySelector('.viewer')`);
       }
     }
+    if (process.env.GAME_SHELF_SELFTEST_COVERS) { // "<key to find again>|<key to pick>|<wiki title>"
+      const [againKey, pickKey, title] = process.env.GAME_SHELF_SELFTEST_COVERS.split('|');
+      await findCoverAgain(againKey);
+      const a = library.games.find((g) => g.key === againKey);
+      const picked = await js(`window.shelfAPI.coverPick(${JSON.stringify(pickKey)}, { source: 'wiki', id: ${JSON.stringify(title)} })`);
+      const p = library.games.find((g) => g.key === pickKey);
+      state.covers = { foundAgain: !!(a && a.cover), againCover: a && a.cover, picked, pickedCover: p && p.cover, pickSaved: (readConfig().wikipedia || {})[pickKey] };
+    }
+    if (process.env.GAME_SHELF_SELFTEST_PICKER) { // open the cover picker and search
+      win.webContents.send('cover-picker', library.games[0].key);
+      await sleep(1000);
+      await js(`(() => { const i = document.querySelector('.cp-form input'); i.value = ${JSON.stringify(process.env.GAME_SHELF_SELFTEST_PICKER)}; i.form.requestSubmit(); })()`, true);
+      await sleep(15000);
+      state.picker = await js(`({ results: document.querySelectorAll('.cp-item img').length, loaded: [...document.querySelectorAll('.cp-item img')].filter((i) => i.naturalWidth > 0).length, status: document.querySelector('.cp-status')?.textContent })`);
+      await capture(SELFTEST.replace(/\.png$/i, '-picker.png'));
+      await js(`window.gameShelfPicker.close()`);
+    }
     if (process.env.GAME_SHELF_SELFTEST_GUIDE) { // walk through the setup guide, one screenshot per step
       await js(`window.gameShelfGuide.start()`, true);
       state.guide = [];
@@ -473,7 +491,7 @@ function withPrefs(lib) {
 }
 ipcMain.handle('get-library', async () => withPrefs(initialScanDone ? library : await rescan()));
 
-const ARRANGE = [['platform', 'Platform'], ['genre', 'Genre'], ['az', 'A–Z'], ['played', 'Most played']];
+const ARRANGE = [['platform', 'Platform'], ['genre', 'Genre'], ['az', 'Aâ€“Z'], ['played', 'Most played']];
 const HOVER_SOUNDS = [['shelf', 'Shelf clack'], ['shelf-quiet', 'Shelf clack (start-up volume)'], ['tick', 'Console tick'],
   ['focus', 'Dashboard focus'], ['haptic', 'Haptic thump'], ['glass', 'Glass ping'], ['swish', 'Cinematic swish'],
   ['asmr', 'Soft tap'], ['off', 'None']];
@@ -511,14 +529,14 @@ ipcMain.on('toggle-favourite', (_e, key) => toggleFavourite(key));
 ipcMain.on('arrange-menu', () => Menu.buildFromTemplate(arrangeItems()).popup({ window: win }));
 ipcMain.handle('get-info', () => ({ demo: DEMO, noGuide: !!(SELFTEST || SCREENSHOTS) }));
 
-// ---------- setup guide (first run, or right-click → Setup guide) ----------
+// ---------- setup guide (first run, or right-click â†’ Setup guide) ----------
 function displayChoices() {
   const primary = screen.getPrimaryDisplay();
   const cur = targetDisplay().id;
   return [...screen.getAllDisplays()].sort((a, b) => a.bounds.x - b.bounds.x).map((d, i) => ({
     id: d.id === primary.id ? 'primary' : d.id,
     label: `Screen ${i + 1}${d.id === primary.id ? ' (main)' : ''}`,
-    size: `${d.size.width}×${d.size.height}`,
+    size: `${d.size.width}Ã—${d.size.height}`,
     current: d.id === cur,
   }));
 }
@@ -610,7 +628,7 @@ async function watchLaunch(g, startPid) {
   const t0 = Date.now();
   let last = '';
   let slowSaid = false;
-  sendStatus(g.key, 'waiting', `Waiting for ${g.name} to open…`);
+  sendStatus(g.key, 'waiting', `Waiting for ${g.name} to openâ€¦`);
   while (id === watchId && Date.now() - t0 < 90000) {
     await sleep(400);
     const pid = foregroundPid();
@@ -618,7 +636,7 @@ async function watchLaunch(g, startPid) {
       const exe = await exeOf(pid);
       if (exe && !IGNORE_EXES.has(exe) && !exe.startsWith('electron')) {
         if (LAUNCHER_EXES[exe]) {
-          const text = `${LAUNCHER_EXES[exe]} is getting ${g.name} ready…`;
+          const text = `${LAUNCHER_EXES[exe]} is getting ${g.name} readyâ€¦`;
           if (text !== last) { sendStatus(g.key, 'launcher', text); last = text; }
           continue;
         }
@@ -628,7 +646,7 @@ async function watchLaunch(g, startPid) {
     }
     if (!slowSaid && Date.now() - t0 > 15000) {
       slowSaid = true;
-      sendStatus(g.key, 'slow', `Still starting ${g.name}… big games can take a minute.`);
+      sendStatus(g.key, 'slow', `Still starting ${g.name}â€¦ big games can take a minute.`);
     }
   }
   if (id === watchId) sendStatus(g.key, 'timeout', `${g.name} hasn't shown a window yet. It may still be loading.`);
@@ -644,7 +662,7 @@ ipcMain.handle('launch', async (_e, key) => {
     return;
   }
   const startPid = foregroundPid();
-  sendStatus(key, 'starting', `Starting ${g.name}${VIA[g.platform] || ''}…`);
+  sendStatus(key, 'starting', `Starting ${g.name}${VIA[g.platform] || ''}â€¦`);
   if (g.file) {
     const err = await shell.openPath(g.file);
     if (err) throw new Error(err);
@@ -664,6 +682,75 @@ ipcMain.on('hide-shelf', hideShelf);
 
 // Back-cover details: one request per game at a time, cached on disk by lib/details.
 const detailJobs = new Map();
+
+// ---------- covers: look again, or let the player pick the right game ----------
+// Forget a game's cover and back-cover match, so the next scan looks both up from scratch.
+function forgetCover(key) {
+  resetCover(COVERS, key);
+  const idsPath = path.join(COVERS, 'details', 'ids.json');
+  try {
+    const ids = JSON.parse(fs.readFileSync(idsPath, 'utf8'));
+    if (key in ids) { delete ids[key]; fs.writeFileSync(idsPath, JSON.stringify(ids, null, 2)); }
+  } catch { /* no details yet */ }
+  detailJobs.delete(key);
+}
+async function coverNow(key) {
+  if (scanning) await scanning;
+  const lib = await rescan();
+  return lib.games.find((g) => g.key === key) || null;
+}
+async function findCoverAgain(key) {
+  const g = library.games.find((x) => x.key === key);
+  if (!g || !alive()) return;
+  win.webContents.send('cover-status', { key, text: `Looking for a cover for ${g.name}â€¦` });
+  forgetCover(key);
+  const after = await coverNow(key);
+  win.webContents.send('cover-status', { key, done: true, text: after && after.cover
+    ? `Found a cover for ${g.name}. Not the right one? Right-click it â†’ Choose the right gameâ€¦`
+    : `No cover found for ${g.name}. Try right-click â†’ Choose the right gameâ€¦` });
+}
+// Small preview images for the picker (the page can't load remote images directly).
+async function previewOf(urls) {
+  for (const url of urls || []) {
+    try {
+      const r = await fetch(url, { headers: { 'User-Agent': 'GameShelf/1.0 (https://github.com/RahulChandra99/game-shelf)' } });
+      if (!r.ok) continue;
+      const img = nativeImage.createFromBuffer(Buffer.from(await r.arrayBuffer()));
+      if (img.isEmpty()) continue;
+      return img.resize({ width: 200, quality: 'good' }).toJPEG(82).toString('base64');
+    } catch { /* try the next one */ }
+  }
+  return null;
+}
+ipcMain.handle('cover-search', async (_e, term) => {
+  const q = String(term || '').trim();
+  if (!q) return [];
+  const [steam, wiki] = await Promise.all([
+    steamCandidates(q).catch(() => []),
+    wikiCandidates(q).catch(() => []),
+  ]);
+  const all = [...steam, ...wiki];
+  const previews = await Promise.all(all.map((c) => previewOf(c.urls)));
+  return all.map((c, i) => (previews[i] ? { source: c.source, id: c.id, name: c.name, note: c.note || '', img: `data:image/jpeg;base64,${previews[i]}` } : null)).filter(Boolean);
+});
+ipcMain.handle('cover-pick', async (_e, { key, source, id }) => {
+  editConfig((c) => {
+    c.steamIds = { ...(c.steamIds || {}) };
+    c.wikipedia = { ...(c.wikipedia || {}) };
+    if (source === 'steam') {
+      c.steamIds[key] = Number(id);
+      delete c.wikipedia[key];
+      c.skipSteam = (c.skipSteam || []).filter((k) => k !== key);
+    } else {
+      c.wikipedia[key] = String(id);
+      delete c.steamIds[key];
+    }
+    c.noCover = (c.noCover || []).filter((k) => k !== key);
+  });
+  forgetCover(key);
+  const after = await coverNow(key);
+  return { ok: !!(after && after.cover) };
+});
 function detailsFor(key) {
   const g = library.games.find((x) => x.key === key);
   if (!g) return Promise.resolve(null);
@@ -691,7 +778,7 @@ ipcMain.on('game-menu', (_e, key) => {
   Menu.buildFromTemplate([
     { label: `Play ${g.name}`, click: () => win.webContents.send('play', key) },
     {
-      label: (readConfig().favourites || []).includes(key) ? 'Remove from Favourites' : 'Add to Favourites ♥',
+      label: (readConfig().favourites || []).includes(key) ? 'Remove from Favourites' : 'Add to Favourites â™¥',
       click: () => toggleFavourite(key),
     },
     {
@@ -712,8 +799,10 @@ ipcMain.on('game-menu', (_e, key) => {
       click: () => (g.file ? shell.showItemInFolder(g.file) : shell.openPath(g.installDir)),
     },
     { type: 'separator' },
+    { label: 'Find cover again', enabled: !DEMO, click: () => findCoverAgain(key) },
+    { label: 'Choose the right gameâ€¦', enabled: !DEMO, click: () => { if (alive()) win.webContents.send('cover-picker', key); } },
     {
-      label: 'Change cover…',
+      label: 'Use my own imageâ€¦',
       enabled: !DEMO,
       click: async () => {
         const r = await dialog.showOpenDialog(win, {
@@ -726,7 +815,6 @@ ipcMain.on('game-menu', (_e, key) => {
         rescan();
       },
     },
-    { label: 'Reset cover', enabled: !DEMO, click: () => { resetCover(COVERS, key); rescan(); } },
     { type: 'separator' },
     {
       label: 'Hide from shelf',
