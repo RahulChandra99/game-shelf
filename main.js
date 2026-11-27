@@ -425,8 +425,9 @@ function withPrefs(lib) {
 ipcMain.handle('get-library', async () => withPrefs(initialScanDone ? library : await rescan()));
 
 const ARRANGE = [['platform', 'Platform'], ['genre', 'Genre'], ['az', 'A–Z'], ['played', 'Most played']];
-const HOVER_SOUNDS = [['shelf', 'Shelf clack (louder)'], ['shelf-quiet', 'Shelf clack (as at start-up)'], ['asmr', 'Soft ASMR tap'],
-  ['click', 'Crisp click'], ['wood', 'Wooden knock'], ['bubble', 'Bubble pop'], ['chime', 'Little chime'], ['off', 'None']];
+const HOVER_SOUNDS = [['shelf', 'Shelf clack'], ['shelf-quiet', 'Shelf clack (start-up volume)'], ['tick', 'Console tick'],
+  ['focus', 'Dashboard focus'], ['haptic', 'Haptic thump'], ['glass', 'Glass ping'], ['swish', 'Cinematic swish'],
+  ['asmr', 'Soft tap'], ['off', 'None']];
 function setHoverSound(id) {
   editConfig((c) => { c.hoverSound = id; });
   if (alive()) win.webContents.send('hover-sound', id); // switch and play it once, as a preview

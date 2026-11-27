@@ -103,32 +103,38 @@
       }
       burst(t + 0.01, { dur: 0.14, type: 'bandpass', freq: 900 * pitch, freqEnd: 1900 * pitch, q: 1.3, gain: 0.07, attack: 0.035, out });
     },
-    // a crisp, bright plastic click
-    click: (t, pan) => {
+    // console menu tick: a tiny, precise UI blip, the same every time
+    tick: (t, pan) => {
       const out = panned(pan);
-      burst(t, { dur: rand(0.006, 0.01), type: 'highpass', freq: rand(3400, 4400), q: 0.7, gain: 0.32, out });
-      tone(t, { freq: rand(1300, 1700), dur: 0.03, gain: 0.07, type: 'triangle', out });
+      tone(t, { freq: 1850, dur: 0.03, gain: 0.07, attack: 0.001, out });
+      burst(t, { dur: 0.005, type: 'highpass', freq: 6500, q: 0.7, gain: 0.05, out });
     },
-    // a hollow knock on a wooden shelf
-    wood: (t, pan) => {
-      const out = panned(pan), p = rand(0.92, 1.08);
-      tone(t, { freq: 190 * p, freqEnd: 150 * p, dur: 0.12, gain: 0.2, out });
-      tone(t, { freq: 410 * p, freqEnd: 360 * p, dur: 0.06, gain: 0.07, type: 'triangle', out });
-      burst(t, { dur: 0.02, type: 'bandpass', freq: 1200 * p, q: 1.5, gain: 0.12, out });
-    },
-    // a soft, rounded bubble pop
-    bubble: (t, pan) => {
-      const out = panned(pan), p = rand(0.9, 1.15);
-      tone(t, { freq: 320 * p, freqEnd: 820 * p, dur: 0.07, gain: 0.16, out, attack: 0.004 });
-      tone(t + 0.01, { freq: 900 * p, freqEnd: 1300 * p, dur: 0.03, gain: 0.03, type: 'triangle', out });
-    },
-    // a tiny glassy chime, pitched by where the game sits (left low, right high)
-    chime: (t, pan) => {
+    // dashboard focus: a soft airy lift with a muted tone, like moving between tiles
+    focus: (t, pan) => {
       const out = panned(pan);
-      const notes = [659.25, 739.99, 830.61, 987.77, 1108.73];
-      const f = notes[Math.max(0, Math.min(4, Math.round((pan + 1) * 2)))];
-      tone(t, { freq: f, dur: 0.5, gain: 0.05, attack: 0.003, out });
-      tone(t, { freq: f * 2.01, dur: 0.18, gain: 0.012, type: 'triangle', attack: 0.002, out });
+      burst(t, { dur: 0.1, type: 'bandpass', freq: 1300, freqEnd: 3000, q: 0.9, gain: 0.05, attack: 0.025, out });
+      tone(t, { freq: 880, freqEnd: 1320, dur: 0.075, gain: 0.03, attack: 0.012, out });
+      tone(t, { freq: 220, dur: 0.05, gain: 0.035, out });
+    },
+    // haptic thump: a tight, deep tap, like a controller rumble pulse
+    haptic: (t, pan) => {
+      const out = panned(pan);
+      tone(t, { freq: 98, freqEnd: 55, dur: 0.09, gain: 0.26, out });
+      tone(t, { freq: 196, freqEnd: 120, dur: 0.04, gain: 0.05, type: 'triangle', out });
+      burst(t, { dur: 0.018, type: 'lowpass', freq: 450, q: 0.7, gain: 0.08, out });
+    },
+    // glass ping: a clean, high, short tone with a faint echo
+    glass: (t, pan) => {
+      const out = panned(pan);
+      tone(t, { freq: 2093, dur: 0.16, gain: 0.034, attack: 0.002, out });
+      tone(t, { freq: 3136, dur: 0.07, gain: 0.01, attack: 0.002, out });
+      tone(t + 0.065, { freq: 2093, dur: 0.12, gain: 0.011, attack: 0.002, out });
+    },
+    // cinematic swish: a short rising air movement over a low sub
+    swish: (t, pan) => {
+      const out = panned(pan);
+      burst(t, { dur: 0.17, type: 'bandpass', freq: 500, freqEnd: 4200, q: 0.8, gain: 0.06, attack: 0.06, out });
+      tone(t, { freq: 62, dur: 0.13, gain: 0.05, attack: 0.02, out });
     },
     off: () => {},
   };
