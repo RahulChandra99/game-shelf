@@ -50,7 +50,7 @@
 ## Quick start
 
 ```powershell
-git clone https://github.com/<your-username>/game-shelf.git
+git clone https://github.com/RahulChandra99/game-shelf.git
 cd game-shelf
 npm install
 npm start
