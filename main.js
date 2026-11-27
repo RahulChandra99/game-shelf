@@ -410,6 +410,24 @@ function screenshotTour() {
     await sleep(2600); await capture(path.join(SCREENSHOTS, 'back-cover.png'), W);
     await js(`document.querySelector('.v-card').click()`, true);
     await sleep(1400); await capture(path.join(SCREENSHOTS, 'front-cover.png'), W);
+
+    // Play: the case opens and the disc spins, with the launch status underneath.
+    await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))`, true);
+    await sleep(2000); await capture(path.join(SCREENSHOTS, 'play.png'), W);
+    await sleep(5500);
+
+    // Favourites shelf + shelves arranged by genre.
+    const keys = library.games.map((g) => g.key);
+    editConfig((c) => { c.favourites = [keys[4], keys[9], keys[13]].filter(Boolean); c.arrange = 'genre'; });
+    refreshPage();
+    await sleep(3000); await js(`document.querySelector('.toast')?.classList.remove('on')`);
+    await sleep(400); await capture(path.join(SCREENSHOTS, 'genre-favourites.png'), W);
+
+    // The other themes.
+    for (const id of ['oak', 'midnight', 'neon', 'glass']) {
+      await js(`document.documentElement.dataset.theme = ${JSON.stringify(id)}`);
+      await sleep(500); await capture(path.join(SCREENSHOTS, `theme-${id}.png`), W);
+    }
     console.log(`SCREENSHOTS saved to ${SCREENSHOTS}`);
     quit();
   });

@@ -46,6 +46,20 @@
 | --- | --- |
 | <img src="docs/screenshots/welcome.png" alt="Welcome screen with a greeting and game count"> | <img src="docs/screenshots/front-cover.png" alt="A game case taken off the shelf, front side"> |
 
+| Press Play: the case opens and the disc spins | Favourites shelf, shelves arranged by genre |
+| --- | --- |
+| <img src="docs/screenshots/play.png" alt="An open game case with its disc spinning and the launch status underneath"> | <img src="docs/screenshots/genre-favourites.png" alt="A Favourites shelf with heart badges above shelves grouped by genre"> |
+
+### Themes
+
+| Oak | Midnight |
+| --- | --- |
+| <img src="docs/screenshots/theme-oak.png" alt="The shelf in the Oak theme: light honey-coloured wood"> | <img src="docs/screenshots/theme-midnight.png" alt="The shelf in the Midnight theme: navy room with slate shelves"> |
+
+| Neon | Glass |
+| --- | --- |
+| <img src="docs/screenshots/theme-neon.png" alt="The shelf in the Neon theme: black gloss shelves with glowing edges"> | <img src="docs/screenshots/theme-glass.png" alt="The shelf in the Glass theme: frosted glass shelves over a soft gradient"> |
+
 ## Requirements
 
 - **Windows 10 or 11** (64-bit)
