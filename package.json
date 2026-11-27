@@ -3,14 +3,27 @@
   "productName": "Game Shelf",
   "version": "1.0.0",
   "description": "Turn your Windows desktop into an animated, clickable shelf of your games.",
+  "author": "Game Shelf contributors",
   "main": "main.js",
   "private": true,
   "license": "MIT",
-  "keywords": ["games", "launcher", "desktop", "windows", "electron", "steam", "xbox", "epic", "ubisoft"],
+  "keywords": [
+    "games",
+    "launcher",
+    "desktop",
+    "windows",
+    "electron",
+    "steam",
+    "xbox",
+    "epic",
+    "ubisoft"
+  ],
   "engines": {
     "node": ">=18"
   },
-  "os": ["win32"],
+  "os": [
+    "win32"
+  ],
   "scripts": {
     "postinstall": "node scripts/ensure-electron.js",
     "start": "electron .",
@@ -18,16 +31,62 @@
     "shortcut": "node scripts/shortcut.js",
     "shortcut:remove": "node scripts/shortcut.js --remove",
     "icon": "node scripts/make-icon.js",
-    "screenshots": "node scripts/screenshots.js"
+    "screenshots": "node scripts/screenshots.js",
+    "dist": "electron-builder --win nsis --x64"
   },
   "devDependencies": {
-    "electron": "^45.5.0"
+    "electron": "^45.5.0",
+    "electron-builder": "26.18.0"
   },
   "dependencies": {
     "koffi": "^3.3.8"
   },
   "allowScripts": {
     "electron@45.5.0": true,
-    "koffi@3.3.8": true
+    "koffi@3.3.8": true,
+    "electron-winstaller@5.4.0": false
+  },
+  "build": {
+    "appId": "app.gameshelf.desktop",
+    "productName": "Game Shelf",
+    "copyright": "Game Shelf contributors, MIT License",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "config.default.json",
+      "package.json",
+      "lib/**",
+      "renderer/**",
+      "assets/**"
+    ],
+    "asarUnpack": [
+      "lib/scan.ps1"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Game Shelf",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Game-Shelf-Setup-${version}.exe"
+    },
+    "publish": null
   }
 }

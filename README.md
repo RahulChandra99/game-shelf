@@ -60,13 +60,23 @@
 | --- | --- |
 | <img src="docs/screenshots/theme-neon.png" alt="The shelf in the Neon theme: black gloss shelves with glowing edges"> | <img src="docs/screenshots/theme-glass.png" alt="The shelf in the Glass theme: frosted glass shelves over a soft gradient"> |
 
-## Requirements
+## Install
 
-- **Windows 10 or 11** (64-bit)
+**Windows 10 or 11 (64-bit).** Download **`Game-Shelf-Setup-<version>.exe`** from the
+[latest release](https://github.com/RahulChandra99/game-shelf/releases/latest), run it, and Game Shelf
+starts straight away. It adds a Start menu entry and a desktop icon, and you can remove it any time
+from **Settings → Apps → Installed apps**.
+
+> **"Windows protected your PC"?** The installer isn't code-signed (that needs a paid certificate),
+> so SmartScreen warns the first time. Click **More info → Run anyway**. You can also build the
+> installer yourself from this source code (see [Build the installer](#build-the-installer)).
+
+## Run from source
+
+For developers, or to change the code. You'll need:
+
 - **[Node.js](https://nodejs.org) 18 or newer** (includes `npm`)
 - **[Git](https://git-scm.com)**, or download this repository as a ZIP
-
-## Quick start
 
 ```powershell
 git clone https://github.com/RahulChandra99/game-shelf.git
@@ -242,6 +252,12 @@ it's built on your machine from this source code.
 
 ## Uninstall
 
+**Installed with the setup file:** untick **Start with Windows**, then remove **Game Shelf** in
+**Settings → Apps → Installed apps**. Your settings and cover cache stay in `%APPDATA%\Game Shelf`
+in case you reinstall; delete that folder to remove them too.
+
+**Running from source:**
+
 1. Untick **Start with Windows** and choose **Quit Game Shelf**.
 2. `npm run shortcut:remove` if you added the Start menu entry.
 3. Delete the project folder and `%APPDATA%\Game Shelf`.
@@ -272,6 +288,16 @@ npm run demo           # try it with fictional games
 npm run screenshots    # regenerate docs/screenshots from the demo
 npm run icon           # regenerate assets/icon.ico and icon.png
 ```
+
+### Build the installer
+
+```powershell
+npm run dist
+```
+
+This makes `dist\Game-Shelf-Setup-<version>.exe` (about 120 MB, since it includes Electron) with
+[electron-builder](https://www.electron.build). Bump `version` in `package.json` first for a new
+release, then attach the file to a GitHub release.
 
 `GAME_SHELF_SELFTEST=<file.png>` runs the real app, prints a JSON health report (games found,
 covers loaded, sounds played, errors) with screenshots, and quits without launching anything.
