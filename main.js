@@ -11,7 +11,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { pathToFileURL } = require('url');
-const { spawn } = require('child_process');
+const { spawn, execFile } = require('child_process');
 const { scanLibrary, setCustomCover, resetCover } = require('./lib/library');
 const { GENRE_NAMES } = require('./lib/genres');
 const { getDetails } = require('./lib/details');
@@ -97,10 +97,14 @@ let peeking = false;
 
 // ---------- keep the window under every other window ----------
 let SetWindowPos = null;
+let GetForegroundWindow = null;
+let GetWindowThreadProcessId = null;
 try {
   const koffi = require('koffi');
   const user32 = koffi.load('user32.dll');
   SetWindowPos = user32.func('bool __stdcall SetWindowPos(intptr_t hWnd, intptr_t hWndInsertAfter, int X, int Y, int cx, int cy, uint32_t uFlags)');
+  GetForegroundWindow = user32.func('intptr_t __stdcall GetForegroundWindow()');
+  GetWindowThreadProcessId = user32.func('uint32_t __stdcall GetWindowThreadProcessId(intptr_t hWnd, _Out_ uint32_t *pid)');
 } catch (e) {
   console.warn('Desktop pinning unavailable:', e.message);
 }
@@ -438,11 +442,76 @@ ipcMain.on('toggle-favourite', (_e, key) => toggleFavourite(key));
 ipcMain.on('arrange-menu', () => Menu.buildFromTemplate(arrangeItems()).popup({ window: win }));
 ipcMain.handle('get-info', () => ({ demo: DEMO }));
 
+// ---------- launch status: watch which window comes to the front after Play ----------
+// Launchers that show up first while a game gets ready, by process name.
+const LAUNCHER_EXES = {
+  'steam.exe': 'Steam', 'steamwebhelper.exe': 'Steam', 'epicgameslauncher.exe': 'Epic Games',
+  'upc.exe': 'Ubisoft Connect', 'ubisoftconnect.exe': 'Ubisoft Connect', 'ubisoftgamelauncher.exe': 'Ubisoft Connect',
+  'eadesktop.exe': 'the EA app', 'battle.net.exe': 'Battle.net', 'launcher.exe': 'the Rockstar launcher',
+  'rockstarservice.exe': 'the Rockstar launcher', 'playgtav.exe': 'the Rockstar launcher',
+  'xboxpcapp.exe': 'the Xbox app', 'gamelaunchhelper.exe': 'the Xbox app', 'gogalaxy.exe': 'GOG Galaxy',
+};
+// Windows bits that can take focus without meaning anything.
+const IGNORE_EXES = new Set(['explorer.exe', 'searchhost.exe', 'searchapp.exe', 'shellexperiencehost.exe',
+  'startmenuexperiencehost.exe', 'textinputhost.exe', 'lockapp.exe', 'applicationframehost.exe', 'consent.exe', 'dwm.exe']);
+const exeNames = new Map();
+function exeOf(pid) {
+  if (exeNames.has(pid)) return Promise.resolve(exeNames.get(pid));
+  return new Promise((resolve) => {
+    execFile('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { windowsHide: true }, (err, out) => {
+      const name = (!err && (out.match(/^"([^"]+)"/m) || [])[1] || '').toLowerCase();
+      if (name) exeNames.set(pid, name);
+      resolve(name);
+    });
+  });
+}
+function foregroundPid() {
+  if (!GetForegroundWindow) return 0;
+  try { const out = [0]; GetWindowThreadProcessId(GetForegroundWindow(), out); return out[0] || 0; } catch { return 0; }
+}
+const VIA = { 'Steam': ' through Steam', 'Epic Games': ' through Epic Games', 'Ubisoft Connect': ' through Ubisoft Connect', 'Xbox': ' through Xbox' };
+let watchId = 0;
+function sendStatus(key, stage, text) { if (alive()) win.webContents.send('launch-status', { key, stage, text }); }
+async function watchLaunch(g, startPid) {
+  const id = ++watchId;
+  const t0 = Date.now();
+  let last = '';
+  let slowSaid = false;
+  sendStatus(g.key, 'waiting', `Waiting for ${g.name} to open…`);
+  while (id === watchId && Date.now() - t0 < 90000) {
+    await sleep(400);
+    const pid = foregroundPid();
+    if (pid && pid !== process.pid && pid !== startPid) {
+      const exe = await exeOf(pid);
+      if (exe && !IGNORE_EXES.has(exe) && !exe.startsWith('electron')) {
+        if (LAUNCHER_EXES[exe]) {
+          const text = `${LAUNCHER_EXES[exe]} is getting ${g.name} ready…`;
+          if (text !== last) { sendStatus(g.key, 'launcher', text); last = text; }
+          continue;
+        }
+        sendStatus(g.key, 'running', `${g.name} is running. Have fun!`);
+        return;
+      }
+    }
+    if (!slowSaid && Date.now() - t0 > 15000) {
+      slowSaid = true;
+      sendStatus(g.key, 'slow', `Still starting ${g.name}… big games can take a minute.`);
+    }
+  }
+  if (id === watchId) sendStatus(g.key, 'timeout', `${g.name} hasn't shown a window yet. It may still be loading.`);
+}
+
 ipcMain.handle('launch', async (_e, key) => {
   const g = library.games.find((x) => x.key === key);
   if (!g) throw new Error('That game is no longer installed');
   editConfig((c) => { c.plays = { ...(c.plays || {}), [key]: ((c.plays || {})[key] || 0) + 1 }; });
-  if (DEMO) { endPeek(); return; } // demo games are fictional: nothing to start
+  if (DEMO) { // demo games are fictional: nothing to start
+    sendStatus(key, 'running', `${g.name} is a demo game, so nothing starts. In your own library it would be loading now.`);
+    endPeek();
+    return;
+  }
+  const startPid = foregroundPid();
+  sendStatus(key, 'starting', `Starting ${g.name}${VIA[g.platform] || ''}…`);
   if (g.file) {
     const err = await shell.openPath(g.file);
     if (err) throw new Error(err);
@@ -455,6 +524,7 @@ ipcMain.handle('launch', async (_e, key) => {
     throw new Error('No way to launch this game');
   }
   endPeek();
+  watchLaunch(g, startPid);
 });
 
 ipcMain.on('hide-shelf', hideShelf);

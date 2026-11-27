@@ -539,3 +539,9 @@ html[data-theme="glass"] .board .front, html[data-theme="glass"] .board .top { b
   .open-case.spin .oc-label { animation: none; }
   .open-case, .oc-lid, .oc-disc { transition-duration: .01s; }
 }
+
+/* launch status line under the spinning disc */
+.launch-step { margin-top: 14px; min-height: 1.4em; color: var(--ink-dim); font-size: 14px; letter-spacing: .01em; }
+.launch-step.in { animation: stepIn .35s var(--ease); }
+@keyframes stepIn { from { opacity: 0; transform: translateY(6px); } }
+.v-status.failed .launch-step { color: #ff9b8a; }

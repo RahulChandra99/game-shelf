@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('shelfAPI', {
   getDetails: (key) => ipcRenderer.invoke('get-details', key),
   onLibraryChanged: (cb) => ipcRenderer.on('library-changed', () => cb()),
   onPlay: (cb) => ipcRenderer.on('play', (_e, key) => cb(key)),
+  onLaunchStatus: (cb) => ipcRenderer.on('launch-status', (_e, s) => cb(s)),
   gameMenu: (key) => ipcRenderer.send('game-menu', key),
   shelfMenu: () => ipcRenderer.send('shelf-menu'),
   hideShelf: () => ipcRenderer.send('hide-shelf'),

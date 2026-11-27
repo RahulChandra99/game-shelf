@@ -31,6 +31,7 @@
     getDetails: async () => null,
     onLibraryChanged: () => {},
     onPlay: () => {},
+    onLaunchStatus: () => {},
     gameMenu: null,
     shelfMenu: null,
     hideShelf: null,
@@ -438,8 +439,8 @@
     };
     controls.append(playBtn, flipBtn, favBtn, closeBtn, txt('div', 'v-hint', 'Click the case to flip · Enter to play · Esc to close'));
     const status = el('div', 'v-status');
-    status.append(txt('div', 'launch-kicker', 'Launching'), txt('div', 'launch-title', g.name), el('div', 'launch-bar'));
-    status.lastChild.appendChild(el('span'));
+    status.append(txt('div', 'launch-kicker', 'Launching'), txt('div', 'launch-title', g.name), el('div', 'launch-bar'), txt('div', 'launch-step', ''));
+    status.querySelector('.launch-bar').appendChild(el('span'));
     status.style.top = `${to.top + h + 20}px`;
 
     v.append(bg, box, controls, status);
@@ -531,6 +532,17 @@
     const stage = discStage(vw.g);
     vw.card.parentNode.appendChild(stage);
     vw.card.style.visibility = 'hidden';
+    const step = vw.status.querySelector('.launch-step');
+    const say = (text) => { step.textContent = text; step.classList.remove('in'); void step.offsetWidth; step.classList.add('in'); };
+    let outcome = null;
+    let resolveOutcome;
+    const settled = new Promise((r) => { resolveOutcome = r; });
+    vw.onStatus = (s) => {
+      if (s.key !== vw.g.key) return;
+      say(s.text);
+      if (s.stage === 'running' || s.stage === 'timeout') { outcome = s.stage; resolveOutcome(); }
+    };
+    say('Opening the case…');
     vw.v.classList.add('playing');
     store.set([vw.g.key, ...store.get().filter((k) => k !== vw.g.key)].slice(0, 8));
 
@@ -541,8 +553,15 @@
     stage.classList.add('spin');
     if (sfx.spin) sfx.spin();                      // disc spinning up
     const started = performance.now();
-    try { await api.launch(vw.g); } catch (e) { toast(`Couldn't start ${vw.g.name}: ${e.message || e}`); }
-    await wait(Math.max(0, 2600 - (performance.now() - started)));
+    let failed = false;
+    try { await api.launch(vw.g); } catch (e) { failed = true; say(`Couldn't start ${vw.g.name}: ${e.message || e}`); vw.status.classList.add('failed'); }
+    if (!failed) {
+      // Keep the disc spinning until the game's window shows up (or 14 s), so the status means something.
+      await Promise.race([settled, wait(14000)]);
+      if (!outcome) say(`Still loading ${vw.g.name}. It will open when it's ready.`);
+    }
+    await wait(Math.max(failed ? 2600 : 1400, 2600 - (performance.now() - started)));
+    vw.onStatus = null;
 
     vw.v.classList.remove('playing');
     stage.classList.remove('spin');
@@ -615,6 +634,7 @@
     sync();
     b.onclick = () => { sfx.enabled = !sfx.enabled; sync(); if (sfx.enabled) sfx.flip(); };
   }
+  api.onLaunchStatus((s) => { if (viewer && viewer.onStatus) viewer.onStatus(s); });
   api.onPlay(async (key) => {
     const c = [...document.querySelectorAll('.case')].find((x) => x.dataset.key === key);
     const g = lib.games.find((x) => x.key === key);
