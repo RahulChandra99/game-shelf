@@ -182,6 +182,39 @@
       tone(chime - 0.1, { freq: 164.81, dur: 2.3, gain: 0.035, attack: 0.5 });
       tone(chime - 0.1, { freq: 247.2, dur: 2.1, gain: 0.025, attack: 0.55 });
     },
+    // 90s Game Store start-up: a quiet street at night, then the lightbox sign's tubes tick and hum on
+    // (timed to the .sh-sign animation: ~0.45 s, 0.62 s, on for good at ~0.85 s).
+    shopFront() {
+      const t0 = ctx.currentTime + 0.05;
+      burst(t0, { dur: 3.2, type: 'lowpass', freq: 220, q: 0.4, gain: 0.05, attack: 0.6 }); // distant traffic
+      [[0.45, 0.1], [0.62, 0.08], [0.85, 1.9]].forEach(([at, dur]) => {
+        const t = t0 + at;
+        burst(t, { dur: 0.008, type: 'highpass', freq: 4500, gain: 0.09 });
+        tone(t, { freq: 100, dur, gain: 0.02, type: 'sawtooth', attack: 0.004 });
+        tone(t, { freq: 200, dur, gain: 0.008, type: 'square', attack: 0.004 });
+      });
+    },
+    // The padlock comes off, then the steel shutter rattles up into its box and clunks at the top.
+    shutter() {
+      const t = ctx.currentTime + 0.02;
+      click(t, 0.5, 3800);
+      tone(t, { freq: 2350, dur: 0.12, gain: 0.05, type: 'triangle' });
+      click(t + 0.13, 0.4, 3200);
+      burst(t + 0.15, { dur: 0.2, type: 'bandpass', freq: 1800, q: 2, gain: 0.06 }); // chain off
+      const up = t + 0.38, len = 1.7;
+      burst(up, { dur: 0.16, type: 'lowpass', freq: 420, gain: 0.28 }); // the first heave
+      tone(up, { freq: 75, freqEnd: 55, dur: 0.18, gain: 0.16 });
+      burst(up, { dur: len, type: 'lowpass', freq: 260, freqEnd: 180, q: 0.6, gain: 0.13, attack: 0.15 }); // rumble
+      // each slat clacking over the roller: slow at first, quick in the middle, easing at the top
+      for (let x = 0.03; x < 1; x += 0.0) {
+        const at = up + x * len;
+        burst(at, { dur: 0.028, type: 'bandpass', freq: rand(1700, 3200), q: 3, gain: rand(0.04, 0.07) });
+        tone(at, { freq: rand(150, 210), dur: 0.035, gain: 0.03 });
+        x += 0.012 + 0.03 * Math.abs(x - 0.45);
+      }
+      tone(up + len, { freq: 62, freqEnd: 44, dur: 0.32, gain: 0.2 }); // clunk into the box
+      burst(up + len, { dur: 0.22, type: 'lowpass', freq: 320, gain: 0.22 });
+    },
     // The shelves filling: every case landing on the board as it drops in.
     // drops: [{ delay (seconds from now), pan (-1 … 1) }], one per case.
     shelfIn(drops = []) {

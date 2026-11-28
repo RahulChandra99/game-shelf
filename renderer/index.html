@@ -17,12 +17,34 @@
       <div class="w-hello" id="wHello">Welcome back</div>
       <div class="w-sub" id="wSub">Setting up your shelf…</div>
     </div>
+    <!-- 90s Game Store theme: the shop front at night, shutter down -->
+    <div class="sh" aria-hidden="true">
+      <div class="sh-door">
+        <div class="sh-hours"><b>Opening Hours</b><span>Mon – Sat 10 – 8</span><span>Sun 11 – 5</span></div>
+        <div class="sh-sticker">NO FLYERS</div>
+        <div class="sh-poster"><b>RETRO NIGHT</b><span>FRI 7PM · ALL WELCOME</span></div>
+        <div class="sh-tag">zek</div>
+        <div class="sh-rail"><i></i><i></i></div>
+      </div>
+      <div class="sh-street"></div>
+      <div class="sh-lock"><i></i></div>
+      <div class="sh-fascia">
+        <div class="sh-sign"><b class="shop-name">PRESS START</b></div>
+        <div class="sh-strap">Video Games · Consoles<br>Bought, Sold &amp; Part-Exchanged</div>
+      </div>
+      <div class="sh-lamp"></div>
+    </div>
   </div>
 
   <div class="room" aria-hidden="true">
     <div class="wall"></div>
     <div class="spot"></div>
     <div class="dust" id="dust"></div>
+    <div class="store">
+      <div class="tubes"><i></i><i></i><i></i><i></i></div>
+      <div class="neon"><b class="shop-name">PRESS START</b><small>Video Games · Consoles · Part-Exchange</small></div>
+      <div class="carpet"></div>
+    </div>
   </div>
 
   <header class="topbar">
@@ -38,8 +60,12 @@
       <button class="desk-btn icon" id="soundBtn" type="button" aria-pressed="true" title="Case sounds on/off">
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path class="wave" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="mute" d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       </button>
-      <button class="desk-btn icon" id="themeBtn" type="button" title="Theme: Walnut, Oak, Midnight, Neon or Glass">
+      <button class="desk-btn icon" id="themeBtn" type="button" title="Show games as covers, a display stand, spines or cartridges, and pick a theme">
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.3-1.1-1.6-1.1-2.7 0-.9.7-1.6 1.6-1.6h2.1a4.1 4.1 0 0 0 4.1-4.1C20.5 6.6 16.7 3.5 12 3.5z" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="7.6" cy="11" r="1.2" fill="currentColor"/><circle cx="10.4" cy="7.4" r="1.2" fill="currentColor"/><circle cx="14.8" cy="7.6" r="1.2" fill="currentColor"/></svg>
+      </button>
+      <button class="desk-btn" id="laterBtn" type="button" hidden title="Play Later: games you want to play next, even ones you don't own yet">
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        Play Later<span class="later-count" hidden></span>
       </button>
       <button class="desk-btn" id="arrangeBtn" type="button" title="Arrange shelves by platform, genre, A–Z or most played">
         <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
@@ -76,5 +102,6 @@
   <script src="shelf.js"></script>
   <script src="guide.js"></script>
   <script src="picker.js"></script>
+  <script src="later.js"></script>
 </body>
 </html>

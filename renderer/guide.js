@@ -74,10 +74,16 @@
         body: () => html('div', '', '<p>Sort shelves by <b>platform</b>, <b>genre</b>, <b>A–Z</b> or <b>most played</b>. Favourites and Recently Played always sit on top.</p>'),
       },
       {
+        id: 'later',
+        title: 'Play Later',
+        target: () => $('#laterBtn'),
+        body: () => html('div', '', '<p>Keep a list of games to play next, even ones you don&rsquo;t own yet. Type a name and its cover is found for you. Games already on your shelf get a play button.</p>'),
+      },
+      {
         id: 'theme',
         title: 'Pick a style',
         target: () => $('#themeBtn'),
-        body: () => html('div', '', '<p>Looks for your shelves: <b>Walnut</b>, <b>Oak</b>, <b>Midnight</b>, <b>Neon</b>, <b>Glass</b>, and three retro ones: <b>Arcade</b>, <b>Game Boy</b> and <b>VHS</b>. You can also show games as <b>spines</b> or <b>cartridges</b>.</p>'),
+        body: () => html('div', '', '<p>Looks for your shelves: the <b>90s Game Store</b> (signs, price stickers, neon), <b>Walnut</b>, <b>Oak</b>, <b>Midnight</b>, <b>Neon</b>, <b>Glass</b>, and three retro ones: <b>Arcade</b>, <b>Game Boy</b> and <b>VHS</b>. You can also show games on a <b>tiered display stand</b>, as <b>spines</b> or as <b>cartridges</b>.</p>'),
       },
       {
         id: 'sound',

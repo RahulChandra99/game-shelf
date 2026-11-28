@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld('shelfAPI', {
   toggleFavourite: (key) => ipcRenderer.send('toggle-favourite', key),
   arrangeMenu: () => ipcRenderer.send('arrange-menu'),
   themeMenu: () => ipcRenderer.send('theme-menu'),
+  setShopName: (name) => ipcRenderer.invoke('set-shop-name', name),
+  onShopNameEdit: (cb) => ipcRenderer.on('shop-name-edit', () => cb()),
   hoverMenu: () => ipcRenderer.send('hover-menu'),
   onHoverSound: (cb) => ipcRenderer.on('hover-sound', (_e, id) => cb(id)),
   setup: {
@@ -38,4 +40,13 @@ contextBridge.exposeInMainWorld('shelfAPI', {
   coverPick: (key, choice) => ipcRenderer.invoke('cover-pick', { key, ...choice }),
   onCoverPicker: (cb) => ipcRenderer.on('cover-picker', (_e, key) => cb(key)),
   onCoverStatus: (cb) => ipcRenderer.on('cover-status', (_e, s) => cb(s)),
+  later: {
+    get: () => ipcRenderer.invoke('later-get'),
+    add: (item) => ipcRenderer.invoke('later-add', item),
+    remove: (id) => ipcRenderer.invoke('later-remove', id),
+    move: (id, dir) => ipcRenderer.invoke('later-move', { id, dir }),
+    retryCover: (id) => ipcRenderer.invoke('later-retry-cover', id),
+    onChanged: (cb) => ipcRenderer.on('later-changed', () => cb()),
+    onToast: (cb) => ipcRenderer.on('later-toast', (_e, t) => cb(t)),
+  },
 });

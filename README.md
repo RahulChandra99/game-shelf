@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/shelf.png" alt="Game Shelf showing games on wooden shelves grouped by platform">
+  <img src="docs/screenshots/shelf.png" alt="Game Shelf as a 90s game shop wall: slatwall, black metal shelves, yellow section signs, price stickers and a red box sign">
 </p>
 
 > Screenshots use the built-in **demo mode**: the games, studios and art are all fictional and
@@ -21,9 +21,15 @@
 - **Your desktop becomes a game shelf.** A full-screen shelf sits *behind* all your windows, like a
   wallpaper you can click. Arrange the shelves by **platform, genre, A–Z or most played**.
 - **Favourites:** heart a game and it gets its own shelf at the top.
-- **Three ways to show your games:** covers facing out, **spines** (cases side by side, like a real
-  shelf of boxed games) or **cartridges**.
-- **Eight themes:** Walnut, Oak, Midnight, Neon and Glass, plus three rough-around-the-edges retro
+- **Four ways to show your games:** covers facing out, a **tiered display stand** (two stepped rows,
+  like a game shop), **spines** (cases side by side, like a real shelf of boxed games) or **cartridges**.
+- **Play Later:** a list of games to play next, even ones you don't own yet. Type a name and the
+  cover is found for you; games already on your shelf can be played straight from the list.
+- **A 90s game shop on your desktop:** the default look is a game store wall: slatwall under
+  fluorescent tubes (one of them dead), black metal shelving with price strips, yellow section signs
+  on wires, price stickers and a backlit box sign with your shop's name on it. At start-up the
+  shutter is down; the padlock comes off and it rattles up to open the shop.
+- **Nine themes:** the 90s Game Store, Walnut, Oak, Midnight, Neon and Glass, plus three rough-around-the-edges retro
   ones: **Arcade** (CRT scanlines), **Game Boy** (four shades of green) and **VHS** (90s bedroom).
 - **Finds your games automatically:** shortcuts on your desktop (or any folder you choose) plus games
   installed through **Steam, Epic Games, Ubisoft Connect and Xbox / Game Pass**. A game that's in two
@@ -47,7 +53,7 @@
 
 | Welcome screen | Front of the case |
 | --- | --- |
-| <img src="docs/screenshots/welcome.png" alt="Welcome screen with a greeting and game count"> | <img src="docs/screenshots/front-cover.png" alt="A game case taken off the shelf, front side"> |
+| <img src="docs/screenshots/welcome.png" alt="Start-up: the shop shutter down with a note giving the greeting and game count"> | <img src="docs/screenshots/front-cover.png" alt="A game case taken off the shelf, front side"> |
 
 | Press Play: the case opens and the disc spins | Favourites shelf, shelves arranged by genre |
 | --- | --- |
@@ -55,22 +61,45 @@
 
 ### Show games as
 
-Covers facing out (above), spines, or cartridges: palette button → **Show games as**, or right-click
-the shelf.
+Covers facing out (above), a tiered display stand, spines, or cartridges: palette button →
+**Show games as**, or right-click the shelf.
 
-| Spines: titles down each case, hover to pull one out | Cartridges: the cover becomes the label |
+| Display stand: a raised back row between the front covers | Spines: titles down each case, hover to pull one out |
 | --- | --- |
-| <img src="docs/screenshots/style-spines.png" alt="Games shown as spines of cases standing side by side"> | <img src="docs/screenshots/style-carts.png" alt="Games shown as plastic cartridges with the cover art as the label"> |
+| <img src="docs/screenshots/style-stand.png" alt="Games shown on a two-step display stand, the back row raised between the front covers"> | <img src="docs/screenshots/style-spines.png" alt="Games shown as spines of cases standing side by side"> |
+
+| Cartridges: the cover becomes the label |
+| --- |
+| <img src="docs/screenshots/style-carts.png" alt="Games shown as plastic cartridges with the cover art as the label"> |
+
+### Play Later
+
+Click **Play Later** (top right) to keep a list of games to play next. Type any game, even one you
+haven't bought yet, and its cover is looked up on Steam and Wikipedia. Right-click a game on the shelf
+→ **Add to Play Later** to add one you already have; those get a play button in the list. Use the
+arrows to put the list in order.
+
+<img src="docs/screenshots/play-later.png" alt="The Play Later list: game covers in a grid, numbered in order, with a box to add more">
 
 ### Themes
 
-| Oak | Midnight |
-| --- | --- |
-| <img src="docs/screenshots/theme-oak.png" alt="The shelf in the Oak theme: light honey-coloured wood"> | <img src="docs/screenshots/theme-midnight.png" alt="The shelf in the Midnight theme: navy room with slate shelves"> |
+The 90s Game Store (above) is the default. It opens with the shop's shutter rolling up:
 
-| Neon | Glass |
+<img src="docs/screenshots/welcome.png" alt="Start-up: a shop front at night with the shutter down, a handwritten note taped to it and a padlock">
+
+Put your own name on the sign: palette button → **Shop sign name…**. The others, from the palette button:
+
+| Walnut | Oak |
 | --- | --- |
-| <img src="docs/screenshots/theme-neon.png" alt="The shelf in the Neon theme: black gloss shelves with glowing edges"> | <img src="docs/screenshots/theme-glass.png" alt="The shelf in the Glass theme: frosted glass shelves over a soft gradient"> |
+| <img src="docs/screenshots/theme-walnut.png" alt="The shelf in the Walnut theme: dark wooden shelves with brass labels"> | <img src="docs/screenshots/theme-oak.png" alt="The shelf in the Oak theme: light honey-coloured wood"> |
+
+| Midnight | Neon |
+| --- | --- |
+| <img src="docs/screenshots/theme-midnight.png" alt="The shelf in the Midnight theme: navy room with slate shelves"> | <img src="docs/screenshots/theme-neon.png" alt="The shelf in the Neon theme: black gloss shelves with glowing edges"> |
+
+| Glass |
+| --- |
+| <img src="docs/screenshots/theme-glass.png" alt="The shelf in the Glass theme: frosted glass shelves over a soft gradient"> |
 
 Retro:
 
@@ -144,11 +173,12 @@ read or change anything on your PC.
 | Click the case / `Space` | Flip it again |
 | **Play** / `Enter` | Launch the game |
 | `Esc` or click outside | Put the case back |
-| Right-click a game | Play, add to Favourites, set its genre, open its folder, fix its cover, hide it |
+| Right-click a game | Play, add to Favourites or Play Later, set its genre, open its folder, fix its cover, hide it |
 | **♡ Favourite** (with a case out) | Put the game on the Favourites shelf at the top, or take it off |
 | **Arrange** button (top right) | Shelves by Platform, Genre, A–Z or Most played |
 | **?** button (top right) | The setup guide: where games come from, and a tour of the shelf |
-| Palette button (top right) | Show games as covers, spines or cartridges; pick one of eight themes |
+| **Play Later** (top right) | Your list of games to play next; add any game by name |
+| Palette button (top right) | Show games as covers, a display stand, spines or cartridges; pick one of nine themes |
 | Right-click the speaker button | Choose the hover sound (each one plays as you pick it) |
 | Right-click a game → **Genre** | Put it on a different genre shelf |
 | Right-click empty space | Refresh, hide the shelf, arrange shelves, choose a monitor, settings, quit |
@@ -223,12 +253,16 @@ settings file**. Changes apply on the next refresh or restart. Everything is opt
   "arrange": "platform",
   // Your own genre for a game, overriding the automatic one (right-click → Genre fills this in).
   "genre": { "Some Game": "Stealth" },
-  // How each game looks: "covers", "spines" or "carts" (palette button → Show games as).
+  // How each game looks: "covers", "stand", "spines" or "carts" (palette button → Show games as).
   "caseStyle": "covers",
-  // Shelf style: "walnut", "oak", "midnight", "neon", "glass", "arcade", "gameboy" or "vhs".
-  "theme": "walnut",
+  // Shelf style: "store" (90s Game Store), "walnut", "oak", "midnight", "neon", "glass", "arcade", "gameboy" or "vhs".
+  "theme": "store",
+  // The name on the shop sign in the 90s Game Store theme (palette button → Shop sign name…).
+  "shopName": "Press Start",
   // Games on the Favourites shelf (the ♡ Favourite button fills this in).
   "favourites": ["Some Game"],
+  // The Play Later list (the Play Later button fills this in).
+  "playLater": [{ "id": "l1", "name": "Some Game I Want" }],
 
   // Put a game on a different shelf, and order the shelves.
   "shelf": { "Retro Collection": "Emulated" },

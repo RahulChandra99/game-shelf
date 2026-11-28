@@ -837,3 +837,337 @@ html[data-theme="vhs"] body::before { /* tracking line */
 @keyframes vhsTrack { to { top: 110%; } }
 @media (prefers-reduced-motion: reduce) { html[data-theme="vhs"] body::after, html[data-theme="vhs"] body::before { animation: none; } }
 html[data-theme="arcade"] .time, html[data-theme="gameboy"] .time { font-family: Consolas, "Lucida Console", "Courier New", monospace; font-weight: 700; }
+
+/* Tiered display stand: covers facing out on two stepped risers, the back row staggered between
+   the front row's cases, like a shop's game display */
+.riser { display: none; }
+html[data-cases="stand"] {
+  --w: calc(clamp(92px, 5.8vw, 132px) * var(--fit, 1));
+  --h: calc(var(--w) * 1.5);
+  --stride: calc(var(--w) * .62);
+  --rise: calc(var(--h) * .52);
+}
+html[data-cases="stand"] .games { height: calc(var(--h) + var(--rise) + 6px); }
+html[data-cases="stand"] .case { margin-right: calc(var(--stride) - var(--w)); z-index: 3; transform-origin: 50% 100%; }
+html[data-cases="stand"] .seg > .case:last-of-type { margin-right: 0; }
+html[data-cases="stand"] .case.back { z-index: 1; translate: 0 calc(-1 * var(--rise)); scale: .9; }
+html[data-cases="stand"] .case.back .tilt { filter: brightness(.9); }
+html[data-cases="stand"] .case:hover, html[data-cases="stand"] .case:focus-visible { z-index: 6; }
+html[data-cases="stand"] .case:hover .tilt, html[data-cases="stand"] .case:focus-visible .tilt { filter: none; }
+html[data-cases="stand"] .case:hover + .case .tilt, html[data-cases="stand"] .case:has(+ .case:hover) .tilt { transform: rotateX(3deg); }
+html[data-cases="stand"] .case.back .shadow { bottom: -2px; }
+html[data-cases="stand"] .riser {
+  display: block; position: absolute; z-index: 2; left: -8px; right: -8px; bottom: 0; height: var(--rise);
+  pointer-events: none; border-radius: 3px 3px 0 0;
+  background: var(--riser, linear-gradient(180deg, #b07a4e 0 5px, #7a4f2e 5px, #5b3a20 60%, #452c18));
+  box-shadow: inset 0 1px 0 rgba(255,230,200,.35), 0 -6px 14px rgba(0,0,0,.35);
+}
+html[data-cases="stand"] .riser::after { /* the step's lip catching the light */
+  content: ""; position: absolute; left: 0; right: 0; top: 5px; height: 6px;
+  background: linear-gradient(rgba(0,0,0,.35), transparent);
+}
+html[data-cases="stand"] .case .label { bottom: calc(100% + 30px); }
+html[data-theme="oak"] { --riser: linear-gradient(180deg, #e2c497 0 5px, #c49a68 5px, #a77d4d 60%, #8d653a); }
+html[data-theme="midnight"] { --riser: linear-gradient(180deg, #4b5874 0 5px, #2a3247 5px, #1d2333); }
+html[data-theme="neon"] { --riser: linear-gradient(180deg, #ff4fd8 0 2px, #141019 2px, #0b0910); }
+html[data-theme="glass"] { --riser: linear-gradient(180deg, rgba(255,255,255,.55) 0 3px, rgba(255,255,255,.16) 3px, rgba(255,255,255,.07)); }
+html[data-theme="arcade"] { --riser: linear-gradient(#8fb0ff 0 3px, #2346c8 3px 50%, #1a339a 50%); }
+html[data-theme="gameboy"] { --riser: linear-gradient(#9bbc0f 0 4px, #8bac0f 4px 40%, #306230 40%); }
+html[data-theme="vhs"] { --riser: linear-gradient(#f4f3ee 0 4px, #e2e0d6 4px 70%, #c9c6ba 70%); }
+html[data-theme="arcade"][data-cases="stand"] .riser, html[data-theme="gameboy"][data-cases="stand"] .riser { border-radius: 0; }
+
+/* ---------- Play Later ---------- */
+.later-count {
+  min-width: 18px; height: 18px; padding: 0 5px; margin-left: 2px; border-radius: 9px; box-sizing: border-box;
+  display: inline-grid; place-items: center; font-size: 11px; font-weight: 700; color: #1a120c; background: #ffc480;
+}
+.later-count[hidden] { display: none; }
+.play-later .cp-card { width: min(1000px, calc(100vw - 48px)); }
+.pl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; overflow: auto; padding: 4px 2px 10px; }
+.pl-empty { grid-column: 1 / -1; margin: 30px 0; text-align: center; color: var(--ink-dim); font-size: 14px; line-height: 1.5; }
+.pl-item { position: relative; display: flex; flex-direction: column; border-radius: 10px; overflow: hidden; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1); }
+.pl-item.owned { border-color: rgba(255, 196, 128, .35); }
+.pl-art { position: relative; aspect-ratio: 2 / 3; background: #1b1410; overflow: hidden; }
+.pl-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pl-art.gen { display: flex; flex-direction: column; justify-content: flex-end; padding: 12px; background: hsl(var(--hue, 30), 35%, 22%); }
+.pl-art.gen .t { font-size: 15px; }
+.pl-finding { position: absolute; top: 8px; left: 8px; z-index: 2; padding: 2px 8px; border-radius: 6px; font-size: 11px; color: #ffc480; background: rgba(0,0,0,.6); animation: led 1.6s ease-in-out infinite; }
+.pl-num { position: absolute; top: 8px; right: 8px; z-index: 2; min-width: 22px; height: 22px; border-radius: 11px; display: grid; place-items: center; font-size: 11.5px; font-weight: 700; background: rgba(0,0,0,.65); color: var(--ink); }
+.pl-play {
+  all: unset; cursor: pointer; position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; color: #fff; opacity: 0;
+  background: radial-gradient(circle, rgba(0,0,0,.5) 0 26px, rgba(0,0,0,.25) 27px); transition: opacity .2s;
+}
+.pl-item:hover .pl-play, .pl-play:focus-visible { opacity: 1; }
+.pl-cap { padding: 8px 10px 4px; display: flex; flex-direction: column; gap: 2px; }
+.pl-cap b { font-size: 13px; line-height: 1.3; }
+.pl-cap small { font-size: 11px; color: var(--ink-dim); }
+.pl-cap small.pl-on { color: #ffc480; }
+.pl-tools { display: flex; gap: 4px; padding: 4px 8px 8px; }
+.pl-tool { all: unset; cursor: pointer; flex: 1; height: 24px; border-radius: 6px; display: grid; place-items: center; font-size: 11px; color: var(--ink-dim); background: rgba(255,255,255,.06); }
+.pl-tool:hover { color: var(--ink); background: rgba(255,255,255,.14); }
+.pl-tool:disabled { opacity: .3; cursor: default; background: rgba(255,255,255,.03); }
+.pl-art.gen { position: relative; inset: auto; padding: 12px; }
+
+/* ---------- 90s Game Store (the default look) ----------
+   A shop wall after closing: slatwall under humming fluorescent tubes, black metal shelving with
+   price strips, yellow section signs on wires, coloured price stickers, a neon sign in the window
+   and the confetti carpet every arcade had. */
+.store { display: none; }
+html[data-theme="store"] {
+  --bg: #0e0e11;
+  --ink: #f5f3ff;
+  --wall:
+    radial-gradient(70% 45% at 40% 0%, rgba(205, 225, 255, .10), transparent 70%),
+    radial-gradient(35% 70% at 90% 55%, rgba(0, 0, 0, .38), transparent 75%),
+    radial-gradient(140% 100% at 50% 40%, transparent 55%, rgba(0, 0, 0, .55) 100%),
+    linear-gradient(180deg, #2a2a30 0%, #222228 22%, #19191e 55%, #0f0f12 100%);
+  --wall-pattern: repeating-linear-gradient(180deg, rgba(255,255,255,.04) 0 1px, rgba(0,0,0,.5) 1px 4px, transparent 4px 27px);
+  --spot: rgba(215, 232, 255, .08);
+  --dust: rgba(225, 238, 255, .55);
+  --board-top: linear-gradient(180deg, #70737d, #3a3c44 55%, #24252b);
+  --board-front: linear-gradient(180deg, #1b1c21 0 4px, #bdb9ad 4px 5px, #d2cec2 5px 13px, #e0571a 13px 15px, #16171b 15px, #0b0b0e);
+  --board-grain: linear-gradient(90deg, rgba(255,255,255,.04) 0 1px, transparent 1px 140px);
+  --board-edge: inset 0 1px 0 rgba(255,255,255,.28);
+  --divider:
+    repeating-linear-gradient(180deg, transparent 0 8px, #020203 8px 15px) 50% 0 / 3px 100% no-repeat,
+    linear-gradient(90deg, #131418, #4b4e58 42%, #1d1e23);
+  --tag-bg: #ffd51e;
+  --tag-ink: #d3121c;
+  --tag-char: 10.5;
+  --riser: linear-gradient(180deg, #d9dce4 0 4px, #2a2c33 4px, #17181c 60%, #0f1013);
+  --welcome: #0e0e11;
+}
+/* section signs hang on wires above each bay, like a video store's genre headers */
+html[data-theme="store"] .seg .tag {
+  top: auto; bottom: calc(100% + 14px); height: 25px; padding: 0 14px; border-radius: 2px; gap: 9px;
+  font: 900 12.5px/1 "Arial Black", "Segoe UI Black", Impact, sans-serif; letter-spacing: .06em;
+  border: 2px solid #c3121b; rotate: -1deg;
+  box-shadow: inset 0 -3px 0 rgba(0,0,0,.12), 0 3px 0 rgba(0,0,0,.35), 0 8px 16px rgba(0,0,0,.45);
+}
+html[data-theme="store"] .seg:nth-child(4n+3) .tag { rotate: .8deg; }
+html[data-theme="store"] .seg .tag::before { /* the two wires */
+  content: ""; position: absolute; left: 12px; right: 12px; top: -16px; height: 14px; width: auto;
+  background: none; border-radius: 0; box-shadow: none;
+  border-left: 1px solid rgba(220, 225, 240, .45); border-right: 1px solid rgba(220, 225, 240, .45);
+}
+html[data-theme="store"] .seg .tag small { color: #1a1430; opacity: .8; font-family: "Segoe UI", sans-serif; font-weight: 800; }
+html[data-theme="store"] .seg::before { display: none; }
+/* under-shelf strip light: cool white, a hint of the section colour */
+html[data-theme="store"] .seg .glow {
+  top: calc(100% + 31px); height: 2px; opacity: .6; animation: none;
+  background: color-mix(in srgb, #eef6ff 80%, var(--accent));
+  box-shadow: 0 0 4px rgba(225, 240, 255, .5), 0 8px 26px 4px rgba(200, 220, 255, .07);
+}
+/* slotted metal uprights between bays, full height */
+html[data-theme="store"] .divider { flex-basis: 12px; height: calc(100% + 34px); align-self: flex-end; margin-bottom: -34px; border-radius: 1px; box-shadow: 4px 0 12px rgba(0,0,0,.55); }
+html[data-theme="store"] .board .front { box-shadow: var(--board-edge), 0 18px 26px -6px rgba(0,0,0,.85); }
+/* covers: shrink-wrapped plastic and a price sticker */
+html[data-theme="store"] .tilt { box-shadow: 0 2px 0 rgba(0,0,0,.5), 4px 10px 20px rgba(0,0,0,.7), inset 0 0 0 1px rgba(255,255,255,.12); }
+html[data-theme="store"] .tilt::after {
+  content: attr(data-price); position: absolute; left: 14%; top: 4%; z-index: 3; padding: 2px 5px 1px;
+  font: 800 clamp(9px, calc(var(--w) * .088), 13px)/1.15 "Arial", sans-serif; color: #15121c; letter-spacing: -.01em;
+  background: var(--sticker, #ff9a1f); border-radius: 2px; rotate: -4deg; pointer-events: none;
+  box-shadow: 0 1px 2px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.4);
+}
+html[data-theme="store"][data-cases="spines"] .tilt::after { display: none; }
+html[data-theme="store"][data-cases="carts"] .tilt::after { top: 12%; }
+html[data-theme="store"] .shine { opacity: .75; }
+
+html[data-theme="store"] .store { display: block; position: absolute; inset: 0; }
+.tubes i { /* fluorescent tubes in the ceiling, each throwing a cone of light */
+  position: absolute; top: 0; width: 15vw; height: 7px; border-radius: 0 0 4px 4px;
+  background: linear-gradient(#ffffff, #dcebff);
+  box-shadow: 0 0 10px 2px rgba(220, 236, 255, .9), 0 0 50px 14px rgba(190, 215, 255, .25);
+}
+.tubes i::after {
+  content: ""; position: absolute; top: 7px; left: -70%; right: -70%; height: 75vh;
+  background: radial-gradient(50% 100% at 50% 0, rgba(215, 232, 255, .075), transparent 72%);
+}
+.tubes i:nth-child(1) { left: 6%; }
+.tubes i:nth-child(2) { left: 30%; animation: tube 9s steps(1) infinite; }
+.tubes i:nth-child(3) { left: 55%; }
+.tubes i:nth-child(4) { left: 79%; background: linear-gradient(#9aa0aa, #767c86); box-shadow: none; } /* dead tube */
+.tubes i:nth-child(4)::after { display: none; }
+.tubes i:nth-child(3)::after { opacity: .7; }
+@keyframes tube { 0%, 61%, 63.5%, 65%, 100% { opacity: 1; } 62%, 64% { opacity: .35; } 64.5% { opacity: .8; } }
+.neon { /* a backlit plastic box sign on the wall, one tube in it going */
+  position: absolute; top: 26px; left: calc(clamp(16px, 4vw, 64px) + 300px); rotate: .6deg;
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 22px 8px;
+  border: 5px solid #8d939b; border-radius: 3px;
+  background:
+    radial-gradient(28% 120% at 84% 50%, rgba(40, 0, 0, .42), transparent 75%),
+    radial-gradient(70% 140% at 28% 40%, rgba(255, 236, 200, .28), transparent 70%),
+    linear-gradient(180deg, #e0281f, #b9150f);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.4), 0 6px 14px rgba(0,0,0,.6), 0 0 34px rgba(230, 40, 30, .16);
+}
+.neon b { font: 400 36px/1 Impact, "Arial Black", sans-serif; letter-spacing: .01em; color: #ffd51e; -webkit-text-stroke: 1px #6b0c08; text-shadow: 2px 2px 0 #6b0c08; animation: boxSign 11s steps(1) infinite; }
+.neon small { font: 700 10.5px/1 Arial, sans-serif; color: #fff4e0; letter-spacing: .02em; text-transform: uppercase; }
+@keyframes boxSign { 0%, 71%, 72.5%, 100% { opacity: 1; } 71.4% { opacity: .82; } 72% { opacity: .9; } }
+.carpet { /* the confetti carpet, with a black skirting board along the wall */
+  position: absolute; left: 0; right: 0; bottom: 0; height: 9vh;
+  border-top: 7px solid #08080b; box-shadow: 0 -1px 0 rgba(255,255,255,.12);
+  background:
+    linear-gradient(rgba(6, 5, 8, .93), rgba(10, 8, 10, .72) 45%, rgba(6, 5, 8, .85)),
+    radial-gradient(circle at 20% 30%, #ff3ea5 0 3px, transparent 3.5px) 0 0 / 53px 41px,
+    radial-gradient(circle at 70% 65%, #2ee6ff 0 2.5px, transparent 3px) 0 0 / 37px 29px,
+    radial-gradient(circle at 45% 50%, #ffe14d 0 2px, transparent 2.5px) 0 0 / 23px 31px,
+    linear-gradient(35deg, transparent 47%, #7d5cff 47% 53%, transparent 53%) 7px 5px / 29px 23px,
+    linear-gradient(-50deg, transparent 46%, #3dff9a 46% 54%, transparent 54%) 0 0 / 43px 37px,
+    #1a1430;
+  filter: saturate(.6);
+}
+@media (max-width: 1700px) { .neon { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .tubes i, .neon b { animation: none !important; }
+}
+
+/* ---------- 90s Game Store: start-up is the shop front at night, shutter down ----------
+   A steel roller shutter under the lit shop sign, a note taped to it, a padlock at the bottom, a
+   wet pavement and a sodium street lamp. When the shelf is ready the lock comes off and the
+   shutter rattles up into its box, showing the shop behind it. */
+.sh { display: none; }
+html[data-theme="store"] .welcome { background: transparent; display: block; }
+html[data-theme="store"] .welcome.out { opacity: 1; transform: none; filter: none; }
+html[data-theme="store"] .sh { display: block; position: absolute; inset: 0; overflow: hidden; }
+html[data-theme="store"] .w-glyph, html[data-theme="store"] .w-board, html[data-theme="store"] .w-led { display: none; }
+
+.sh-fascia { /* the painted sign board, box sign off to the left, lettering beside it */
+  position: absolute; z-index: 4; left: 0; right: 0; top: 0; height: 17vh;
+  display: flex; align-items: center; gap: 3vw; padding-left: 11vw;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.04), transparent 30%, rgba(0,0,0,.4)),
+    radial-gradient(30% 140% at 22% 60%, rgba(220, 40, 30, .18), transparent 70%),
+    repeating-linear-gradient(90deg, transparent 0 calc(25vw - 2px), rgba(0,0,0,.55) calc(25vw - 2px) 25vw),
+    #15131a;
+  border-bottom: 1.4vh solid #2b2d33; box-shadow: 0 1px 0 rgba(255,255,255,.1) inset, 0 10px 26px rgba(0,0,0,.8);
+}
+.sh-fascia::after { /* the shutter box's lip under the sign */
+  content: ""; position: absolute; left: 0; right: 0; bottom: -1.4vh; height: 1.4vh;
+  background: linear-gradient(#5c6068, #2b2d33 60%, #121316);
+}
+.sh-sign { /* backlit plastic box sign: red panel, one end dimmer where a tube is going */
+  padding: 1vh 2.4vw; border: .7vh solid #8d939b; border-radius: .3vh; rotate: -.5deg;
+  background:
+    radial-gradient(26% 130% at 86% 50%, rgba(40, 0, 0, .45), transparent 75%),
+    radial-gradient(70% 150% at 26% 40%, rgba(255, 236, 200, .3), transparent 70%),
+    linear-gradient(180deg, #e0281f, #b5140e);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.4), 0 1vh 2vh rgba(0,0,0,.6), 0 0 6vh rgba(230, 40, 30, .22);
+  opacity: 0; animation: signOn .9s .45s steps(1) forwards;
+}
+.sh-sign b { display: block; font: 400 7.4vh/1 Impact, "Arial Black", sans-serif; letter-spacing: .01em; color: #ffd51e; -webkit-text-stroke: .15vh #6b0c08; text-shadow: .3vh .3vh 0 #6b0c08; }
+.sh-strap { font: 800 1.9vh/1.25 Arial, sans-serif; text-transform: uppercase; color: #ece6d6; letter-spacing: .01em; opacity: .85; }
+@keyframes signOn { 0% { opacity: .12; } 20% { opacity: .7; } 30% { opacity: .2; } 55%, 100% { opacity: 1; } }
+.sh-sign { opacity: .12; }
+
+.sh-door { /* the roller shutter: curved steel slats, grime, the street lamp's light across it */
+  position: absolute; z-index: 2; left: 0; right: 0; top: 17vh; bottom: 9vh;
+  background:
+    url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'200'%20height%3D'200'%3E%3Cfilter%20id%3D'n'%3E%3CfeTurbulence%20type%3D'fractalNoise'%20baseFrequency%3D'.75'%20numOctaves%3D'3'%20stitchTiles%3D'stitch'%2F%3E%3CfeColorMatrix%20values%3D'0%200%200%200%200%20%200%200%200%200%200%20%200%200%200%200%200%20%200%200%200%20.9%20-.25'%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D'200'%20height%3D'200'%20filter%3D'url(%23n)'%2F%3E%3C%2Fsvg%3E") 0 0 / 200px 200px,
+    radial-gradient(55% 75% at 14% -5%, rgba(255, 178, 92, .30), transparent 70%),
+    radial-gradient(30% 22% at 24% 0%, rgba(230, 50, 35, .22), transparent 75%),
+    radial-gradient(ellipse 70px 30px at 63% 57%, rgba(0,0,0,.4), rgba(255,255,255,.07) 55%, transparent 72%),
+    radial-gradient(ellipse 46px 22px at 34% 71%, rgba(0,0,0,.35), rgba(255,255,255,.06) 55%, transparent 72%),
+    linear-gradient(rgba(120, 62, 22, .5), transparent) 12% 0 / 5px 34% no-repeat,
+    linear-gradient(rgba(120, 62, 22, .4), transparent) 41% 0 / 3px 22% no-repeat,
+    linear-gradient(rgba(110, 58, 20, .45), transparent) 87% 0 / 6px 46% no-repeat,
+    linear-gradient(0deg, rgba(110, 58, 20, .4), transparent) 58% 100% / 4px 18% no-repeat,
+    radial-gradient(40% 30% at 70% 30%, rgba(255,255,255,.06), transparent 70%),
+    radial-gradient(35% 40% at 40% 75%, rgba(0,0,0,.18), transparent 70%),
+    linear-gradient(90deg, rgba(0,0,0,.6), transparent 14%, transparent 84%, rgba(0,0,0,.65)),
+    radial-gradient(30% 18% at 76% 96%, rgba(92, 58, 28, .45), transparent 70%),
+    radial-gradient(22% 14% at 22% 92%, rgba(70, 48, 26, .4), transparent 70%),
+    linear-gradient(180deg, rgba(10, 10, 14, .25), rgba(20, 16, 12, .1) 40%, rgba(30, 22, 14, .45) 90%, rgba(10, 8, 6, .7)),
+    repeating-linear-gradient(180deg, #24272c 0 1px, #a9afb8 1px 3px, #868c95 3px 9px, #9ea4ad 9px 12px, #70757e 12px 19px, #4d5159 19px 23px, #1c1e22 23px 24px);
+  box-shadow: inset 0 14px 18px -8px rgba(0,0,0,.85);
+}
+.sh-door::before, .sh-door::after { /* the side guide channels */
+  content: ""; position: absolute; top: 0; bottom: 0; width: 2vw; z-index: 1;
+  background: linear-gradient(90deg, #15161a, #50545c 30%, #2a2c31 60%, #0c0d10);
+}
+.sh-door::before { left: 0; } .sh-door::after { right: 0; transform: scaleX(-1); }
+.sh-rail { /* the heavy bottom bar with its two handles */
+  position: absolute; left: 0; right: 0; bottom: 0; height: 3.4vh; z-index: 2;
+  background: linear-gradient(180deg, #c3c8cf 0 6%, #7d828b 20%, #5b5f67 60%, #2e3035);
+  box-shadow: 0 -3px 6px rgba(0,0,0,.5);
+}
+.sh-rail i { position: absolute; top: 28%; width: 6vw; height: 44%; border-radius: 1vh; background: linear-gradient(#141519, #3a3d43); box-shadow: inset 0 2px 3px rgba(0,0,0,.8), 0 1px 0 rgba(255,255,255,.25); }
+.sh-rail i:first-child { left: 24%; } .sh-rail i:last-child { right: 24%; }
+.sh-hours { /* a laminated card cable-tied to the shutter, a bit sun-faded */
+  position: absolute; right: 13vw; top: 9vh; padding: 1.3vh 1.3vw 1.1vh; display: flex; flex-direction: column; gap: .45vh;
+  background: linear-gradient(170deg, #f3efe4, #ddd6c4); border-radius: 2px; rotate: 1.4deg;
+  box-shadow: 0 2px 5px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.5);
+  font: 700 1.45vh/1.15 Arial, sans-serif; color: #2a2620; text-align: left;
+}
+.sh-hours b { font: 900 1.6vh/1 "Arial Black", Arial, sans-serif; color: #b3140e; text-transform: uppercase; }
+.sh-sticker { /* old, peeling, half the red faded out */
+  position: absolute; left: 7vw; bottom: 8vh; padding: .6vh .9vw; rotate: 6deg; border-radius: 2px;
+  font: 900 1.5vh/1 "Arial Black", Impact, sans-serif; letter-spacing: .02em; color: #f2ece4;
+  background: linear-gradient(100deg, #a8221d, #b9564d 70%, #c99a90); box-shadow: 0 1px 2px rgba(0,0,0,.5); opacity: .72;
+  clip-path: polygon(0 0, 100% 0, 100% 62%, 91% 100%, 0 100%);
+}
+.sh-poster { /* most of an old event poster, torn off */
+  position: absolute; left: 30vw; top: 13vh; width: 11vw; height: 15vh; padding: 1.2vh .8vw; rotate: -3deg; overflow: hidden;
+  display: flex; flex-direction: column; gap: .6vh; opacity: .82;
+  background: linear-gradient(180deg, rgba(80, 60, 30, .18), transparent 40%), #d8cfb6;
+  box-shadow: 0 1px 3px rgba(0,0,0,.5);
+  clip-path: polygon(0 0, 64% 0, 58% 9%, 66% 17%, 55% 31%, 63% 44%, 51% 58%, 57% 71%, 44% 100%, 0 100%);
+}
+.sh-poster b { font: 400 3.2vh/.95 Impact, sans-serif; color: #8e1f1a; }
+.sh-poster span { font: 700 1.3vh/1.2 Arial, sans-serif; color: #2f3a5c; }
+.sh-tag { /* someone's tag, half scrubbed off */
+  position: absolute; left: 58vw; bottom: 13vh; rotate: -7deg; opacity: .42;
+  font: 700 8vh/1 "Ink Free", "Segoe Print", cursive; color: #1f6f8a; letter-spacing: -.04em;
+  text-shadow: 0 0 .35vh rgba(31, 111, 138, .8), .2vh .2vh 0 rgba(10, 30, 40, .6);
+  filter: blur(.4px);
+}
+.sh-street { /* wet pavement, the sign and the lamp reflected in it */
+  position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: 9vh;
+  border-top: .6vh solid #403b33;
+  background:
+    radial-gradient(22% 90% at 24% 0%, rgba(230, 50, 35, .2), transparent 70%),
+    radial-gradient(20% 100% at 14% 0%, rgba(255, 170, 80, .22), transparent 70%),
+    repeating-linear-gradient(90deg, transparent 0 158px, rgba(0,0,0,.55) 158px 160px),
+    linear-gradient(180deg, #2a2620, #12100d);
+}
+.sh-lock { /* the padlock through the bottom bar */
+  position: absolute; z-index: 5; left: 50%; bottom: calc(9vh - 2.6vh); width: 3.4vh; height: 3vh; translate: -50% 0;
+  border-radius: .5vh; background: linear-gradient(150deg, #f1c75a, #b8862b 55%, #7a5717);
+  box-shadow: 0 3px 6px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.5);
+}
+.sh-lock::after { content: ""; position: absolute; left: 50%; top: 38%; width: .55vh; height: 1.1vh; translate: -50% 0; border-radius: .3vh; background: #3b2a0c; }
+.sh-lock i { position: absolute; left: 50%; bottom: 100%; width: 2.2vh; height: 2.2vh; translate: -50% 0; border: .55vh solid #c6cad1; border-bottom: 0; border-radius: 1.2vh 1.2vh 0 0; }
+.sh-lamp { position: absolute; inset: 0; z-index: 7; pointer-events: none; background: radial-gradient(30% 40% at 12% 4%, rgba(255, 170, 80, .16), transparent 70%); }
+
+/* the note taped to the shutter */
+html[data-theme="store"] .w-inner {
+  position: absolute; z-index: 3; left: 50%; top: 52%; translate: -50% -50%; rotate: -2.5deg;
+  width: min(460px, 70vw); padding: 30px 34px 26px; text-align: left; color: #1e1e22;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.35), transparent 30%, rgba(120, 100, 60, .14)),
+    repeating-linear-gradient(180deg, transparent 0 31px, rgba(80, 120, 200, .25) 31px 32px) 0 18px,
+    #f2eddd;
+  box-shadow: 0 10px 22px rgba(0,0,0,.6), 0 1px 0 rgba(255,255,255,.6) inset;
+  clip-path: polygon(0 1%, 3% 0, 30% .6%, 62% 0, 100% .8%, 99.4% 40%, 100% 100%, 70% 99.2%, 35% 100%, .6% 99.3%, 0 60%);
+}
+html[data-theme="store"] .w-inner::before, html[data-theme="store"] .w-inner::after { /* tape */
+  content: ""; position: absolute; top: -6px; width: 90px; height: 26px; background: rgba(236, 226, 190, .72);
+  box-shadow: 0 1px 2px rgba(0,0,0,.2);
+}
+html[data-theme="store"] .w-inner::before { left: -18px; rotate: -32deg; }
+html[data-theme="store"] .w-inner::after { right: -18px; rotate: 30deg; }
+html[data-theme="store"] .w-hello { margin: 0; font: 700 clamp(34px, 3.2vw, 52px)/1.1 "Ink Free", "Segoe Print", cursive; color: #17171b; text-shadow: none; letter-spacing: 0; }
+html[data-theme="store"] .w-sub { margin-top: 8px; font: 600 clamp(18px, 1.6vw, 24px)/1.3 "Ink Free", "Segoe Print", cursive; color: #2c2c33; }
+
+/* opening: the lock comes off, then everything on the shutter rolls up into the box */
+html[data-theme="store"] .welcome.out .sh-lock i { translate: -50% -1vh; transition: translate .12s ease-out; }
+html[data-theme="store"] .welcome.out .sh-lock { opacity: 0; translate: -50% 3vh; transition: opacity .25s .2s, translate .3s .2s ease-in; }
+html[data-theme="store"] .welcome.out .sh-door { animation: shutterUp 1.7s .38s cubic-bezier(.55, 0, .35, 1) forwards; }
+html[data-theme="store"] .welcome.out .w-inner { animation: noteUp 1.7s .38s cubic-bezier(.55, 0, .35, 1) forwards; }
+html[data-theme="store"] .welcome.out .sh-fascia, html[data-theme="store"] .welcome.out .sh-street,
+html[data-theme="store"] .welcome.out .sh-lamp { opacity: 0; transition: opacity .6s 1.75s; }
+@keyframes shutterUp { 0% { transform: none; } 10% { transform: translateY(-5%); } 16% { transform: translateY(-3.6%); } 100% { transform: translateY(-101%); } }
+@keyframes noteUp { 0% { translate: -50% -50%; } 10% { translate: -50% calc(-50% - 3.7vh); } 16% { translate: -50% calc(-50% - 2.7vh); } 100% { translate: -50% calc(-50% - 76vh); } }
+@media (prefers-reduced-motion: reduce) {
+  .sh-sign, .sh-strap { animation: none; opacity: 1; }
+  html[data-theme="store"] .welcome.out { opacity: 0; transition: opacity .4s; }
+}

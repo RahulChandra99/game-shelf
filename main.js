@@ -12,8 +12,8 @@ const fs = require('fs');
 const os = require('os');
 const { pathToFileURL } = require('url');
 const { spawn, execFile } = require('child_process');
-const { scanLibrary, setCustomCover, resetCover, steamCandidates } = require('./lib/library');
-const { wikiCandidates } = require('./lib/wiki');
+const { scanLibrary, setCustomCover, resetCover, steamCandidates, steamSearch, download: steamDownload, slug } = require('./lib/library');
+const { wikiCandidates, wikiCover } = require('./lib/wiki');
 const { GENRE_NAMES } = require('./lib/genres');
 const { getDetails } = require('./lib/details');
 const demo = require('./lib/demo');
@@ -81,7 +81,7 @@ function editConfig(fn) {
   fs.writeFileSync(CONFIG, JSON.stringify(cfg, null, 2) + '\n');
 }
 
-// "%DESKTOP%\\Games" or "%USERPROFILE%\\Games" â†’ real paths.
+// "%DESKTOP%\\Games" or "%USERPROFILE%\\Games" → real paths.
 function expandFolder(p) {
   return p.replace(/%DESKTOP%/gi, app.getPath('desktop'))
     .replace(/%([^%]+)%/g, (m, name) => process.env[name] ?? m);
@@ -165,7 +165,7 @@ function displayMenu() {
   const current = targetDisplay().id;
   // Leftmost monitor first, so the order matches how they sit on the desk.
   return [...screen.getAllDisplays()].sort((a, b) => a.bounds.x - b.bounds.x).map((d, i) => ({
-    label: `Screen ${i + 1}${d.id === primary.id ? ' (main)' : ''}: ${d.size.width}Ã—${d.size.height}`,
+    label: `Screen ${i + 1}${d.id === primary.id ? ' (main)' : ''}: ${d.size.width}×${d.size.height}`,
     type: 'radio',
     checked: d.id === current,
     click: () => {
@@ -240,7 +240,7 @@ function trayIcon() {
 // Shared by the tray menu and right-clicking empty space on the shelf.
 function settingsItems() {
   return [
-    { label: 'Setup guideâ€¦', click: () => showGuide() },
+    { label: 'Setup guide…', click: () => showGuide() },
     { label: 'Show on screen', submenu: displayMenu() },
     { type: 'separator' },
     ...(DEMO ? [] : [
@@ -355,7 +355,7 @@ function selfTest() {
         await sleep(400);
         await capture(SELFTEST.replace(/\.png$/i, `-theme-${id}.png`));
       }
-      await js(`document.documentElement.dataset.theme = ${JSON.stringify(readConfig().theme || 'walnut')}`);
+      await js(`document.documentElement.dataset.theme = ${JSON.stringify(readConfig().theme || 'store')}`);
     }
     if (process.env.GAME_SHELF_SELFTEST_SOUNDS) { // play every hover style once
       for (const [id] of HOVER_SOUNDS) {
@@ -413,6 +413,30 @@ function selfTest() {
       editConfig((c) => { if (before) c.caseStyle = before; else delete c.caseStyle; });
       refreshPage();
       await sleep(1200);
+    }
+    if (process.env.GAME_SHELF_SELFTEST_SHOP) { // set the shop sign name and read it back from the page
+      const before = readConfig().shopName;
+      await js(`window.shelfAPI.setShopName(${JSON.stringify(process.env.GAME_SHELF_SELFTEST_SHOP)})`);
+      await sleep(1500);
+      state.shop = { saved: readConfig().shopName, shown: await js(`[...document.querySelectorAll('.shop-name')].map((e) => e.textContent)`) };
+      await js(`window.gameShelfShopName()`); await sleep(500);
+      await capture(SELFTEST.replace(/\.png$/i, '-shopname.png'));
+      await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+      editConfig((c) => { if (before) c.shopName = before; else delete c.shopName; });
+    }
+    if (process.env.GAME_SHELF_SELFTEST_LATER) { // "<name>|<name>…": add them plus two shelf games to Play Later, then open it
+      editConfig((c) => { c.playLater = []; });
+      for (const g of library.games.slice(2, 4)) addLater({ key: g.key });
+      for (const n of process.env.GAME_SHELF_SELFTEST_LATER.split('|')) addLater({ name: n });
+      await js(`window.gameShelfLater.open()`, true);
+      for (let i = 0; i < 40 && laterList().some((x) => !x.key && !x.cover && !x.noCover); i++) await sleep(500);
+      await js(`window.gameShelfLater.refresh()`);
+      await sleep(1500);
+      state.later = { saved: laterView().map((x) => ({ name: x.name, owned: x.owned, cover: x.cover || null, noCover: !!x.noCover })),
+        shown: await js(`[...document.querySelectorAll('.pl-item')].map((x) => ({ name: x.querySelector('b').textContent, img: !!x.querySelector('img') && x.querySelector('img').naturalWidth > 0, play: !!x.querySelector('.pl-play') }))`),
+        count: await js(`document.querySelector('.later-count').textContent`) };
+      await capture(SELFTEST.replace(/.png$/i, '-later.png'));
+      await js(`window.gameShelfLater.close()`);
     }
     if (process.env.GAME_SHELF_SELFTEST_COVERS) { // "<key to find again>|<key to pick>|<wiki title>"
       const [againKey, pickKey, title] = process.env.GAME_SHELF_SELFTEST_COVERS.split('|');
@@ -480,24 +504,35 @@ function screenshotTour() {
     await sleep(400); await capture(path.join(SCREENSHOTS, 'genre-favourites.png'), W);
 
     // The other themes.
-    for (const id of ['oak', 'midnight', 'neon', 'glass', 'arcade', 'gameboy', 'vhs']) {
+    for (const id of ['walnut', 'oak', 'midnight', 'neon', 'glass', 'arcade', 'gameboy', 'vhs']) {
       await js(`document.documentElement.dataset.theme = ${JSON.stringify(id)}`);
       await sleep(500); await capture(path.join(SCREENSHOTS, `theme-${id}.png`), W);
     }
 
     // "Show games as": spines and cartridges.
     editConfig((c) => { c.arrange = 'platform'; c.favourites = []; });
-    await js(`document.documentElement.dataset.theme = 'walnut'`);
-    for (const id of ['spines', 'carts']) {
+    await js(`document.documentElement.dataset.theme = 'store'`);
+    for (const id of ['stand', 'spines', 'carts']) {
       editConfig((c) => { c.caseStyle = id; });
       refreshPage();
       await sleep(2000); await capture(path.join(SCREENSHOTS, `style-${id}.png`), W);
     }
     editConfig((c) => { c.caseStyle = 'covers'; });
 
+    // Play Later: two games from the shelf plus three more (fictional, so the covers are drawn).
+    refreshPage();
+    await sleep(1500);
+    editConfig((c) => { c.playLater = []; });
+    for (const g of library.games.slice(2, 4)) addLater({ key: g.key });
+    for (const n of ['Hollow Tide II', 'Starfall Drifters: Afterglow', 'Ember Saga']) addLater({ name: n });
+    await js(`window.gameShelfLater.open()`, true);
+    await sleep(1500); await capture(path.join(SCREENSHOTS, 'play-later.png'), W);
+    await js(`window.gameShelfLater.close()`);
+    editConfig((c) => { c.playLater = []; });
+
     // The setup guide: choosing where games come from, then one of the arrow-pointing tour steps.
     editConfig((c) => { c.arrange = 'platform'; c.favourites = []; });
-    await js(`document.documentElement.dataset.theme = 'walnut'`);
+    await js(`document.documentElement.dataset.theme = 'store'`);
     refreshPage();
     await sleep(2000);
     await js(`window.gameShelfGuide.start()`, true);
@@ -516,11 +551,11 @@ function screenshotTour() {
 function withPrefs(lib) {
   const c = readConfig();
   return { ...lib, onboarded: !!c.onboarded, favourites: c.favourites || [], plays: c.plays || {}, arrange: c.arrange || 'platform',
-    genreOverride: c.genre || {}, theme: c.theme || 'walnut', hoverSound: c.hoverSound || 'shelf', caseStyle: c.caseStyle || 'covers' };
+    genreOverride: c.genre || {}, theme: c.theme || 'store', shopName: c.shopName || '', hoverSound: c.hoverSound || 'shelf', caseStyle: c.caseStyle || 'covers' };
 }
 ipcMain.handle('get-library', async () => withPrefs(initialScanDone ? library : await rescan()));
 
-const ARRANGE = [['platform', 'Platform'], ['genre', 'Genre'], ['az', 'Aâ€“Z'], ['played', 'Most played']];
+const ARRANGE = [['platform', 'Platform'], ['genre', 'Genre'], ['az', 'A–Z'], ['played', 'Most played']];
 const HOVER_SOUNDS = [['shelf', 'Shelf clack'], ['shelf-quiet', 'Shelf clack (start-up volume)'], ['tick', 'Console tick'],
   ['focus', 'Dashboard focus'], ['haptic', 'Haptic thump'], ['glass', 'Glass ping'], ['swish', 'Cinematic swish'],
   ['asmr', 'Soft tap'], ['off', 'None']];
@@ -533,23 +568,31 @@ const hoverItems = () => {
   return HOVER_SOUNDS.map(([id, label]) => ({ label, type: 'radio', checked: cur === id, click: () => setHoverSound(id) }));
 };
 ipcMain.on('hover-menu', () => Menu.buildFromTemplate(hoverItems()).popup({ window: win }));
-const CASE_STYLES = [['covers', 'Covers facing out'], ['spines', 'Spines (cases side by side)'], ['carts', 'Cartridges']];
+const CASE_STYLES = [['covers', 'Covers facing out'], ['stand', 'Tiered display stand'], ['spines', 'Spines (cases side by side)'], ['carts', 'Cartridges']];
 function setCaseStyle(id) { editConfig((c) => { c.caseStyle = id; }); refreshPage(); }
 const caseStyleItems = () => {
   const cur = readConfig().caseStyle || 'covers';
   return CASE_STYLES.map(([id, label]) => ({ label, type: 'radio', checked: cur === id, click: () => setCaseStyle(id) }));
 };
-const THEMES = [['walnut', 'Walnut'], ['oak', 'Oak'], ['midnight', 'Midnight'], ['neon', 'Neon'], ['glass', 'Glass'],
+const THEMES = [['store', '90s Game Store'], ['walnut', 'Walnut'], ['oak', 'Oak'], ['midnight', 'Midnight'], ['neon', 'Neon'], ['glass', 'Glass'],
   ['arcade', 'Arcade (retro)'], ['gameboy', 'Game Boy (retro)'], ['vhs', 'VHS (retro)']];
 function setTheme(id) { editConfig((c) => { c.theme = id; }); refreshPage(); }
 const themeItems = () => {
-  const cur = readConfig().theme || 'walnut';
+  const cur = readConfig().theme || 'store';
   return THEMES.map(([id, label]) => ({ label, type: 'radio', checked: cur === id, click: () => setTheme(id) }));
 };
 ipcMain.on('theme-menu', () => Menu.buildFromTemplate([
   { label: 'Show games as', enabled: false }, ...caseStyleItems(), { type: 'separator' },
-  { label: 'Theme', enabled: false }, ...themeItems(),
+  { label: 'Theme', enabled: false }, ...themeItems(), { type: 'separator' },
+  { label: 'Shop sign name…', click: () => { if (alive()) win.webContents.send('shop-name-edit'); } },
 ]).popup({ window: win }));
+// The 90s Game Store's sign: your own shop name (empty = the default).
+ipcMain.handle('set-shop-name', (_e, name) => {
+  const n = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 24);
+  editConfig((c) => { if (n) c.shopName = n; else delete c.shopName; });
+  refreshPage();
+  return n;
+});
 const refreshPage = () => { if (win && !win.isDestroyed()) win.webContents.send('library-changed'); };
 function toggleFavourite(key) {
   editConfig((c) => {
@@ -568,14 +611,14 @@ ipcMain.on('toggle-favourite', (_e, key) => toggleFavourite(key));
 ipcMain.on('arrange-menu', () => Menu.buildFromTemplate(arrangeItems()).popup({ window: win }));
 ipcMain.handle('get-info', () => ({ demo: DEMO, noGuide: !!(SELFTEST || SCREENSHOTS) }));
 
-// ---------- setup guide (first run, or right-click â†’ Setup guide) ----------
+// ---------- setup guide (first run, or right-click → Setup guide) ----------
 function displayChoices() {
   const primary = screen.getPrimaryDisplay();
   const cur = targetDisplay().id;
   return [...screen.getAllDisplays()].sort((a, b) => a.bounds.x - b.bounds.x).map((d, i) => ({
     id: d.id === primary.id ? 'primary' : d.id,
     label: `Screen ${i + 1}${d.id === primary.id ? ' (main)' : ''}`,
-    size: `${d.size.width}Ã—${d.size.height}`,
+    size: `${d.size.width}×${d.size.height}`,
     current: d.id === cur,
   }));
 }
@@ -667,7 +710,7 @@ async function watchLaunch(g, startPid) {
   const t0 = Date.now();
   let last = '';
   let slowSaid = false;
-  sendStatus(g.key, 'waiting', `Waiting for ${g.name} to openâ€¦`);
+  sendStatus(g.key, 'waiting', `Waiting for ${g.name} to open…`);
   while (id === watchId && Date.now() - t0 < 90000) {
     await sleep(400);
     const pid = foregroundPid();
@@ -675,7 +718,7 @@ async function watchLaunch(g, startPid) {
       const exe = await exeOf(pid);
       if (exe && !IGNORE_EXES.has(exe) && !exe.startsWith('electron')) {
         if (LAUNCHER_EXES[exe]) {
-          const text = `${LAUNCHER_EXES[exe]} is getting ${g.name} readyâ€¦`;
+          const text = `${LAUNCHER_EXES[exe]} is getting ${g.name} ready…`;
           if (text !== last) { sendStatus(g.key, 'launcher', text); last = text; }
           continue;
         }
@@ -685,7 +728,7 @@ async function watchLaunch(g, startPid) {
     }
     if (!slowSaid && Date.now() - t0 > 15000) {
       slowSaid = true;
-      sendStatus(g.key, 'slow', `Still starting ${g.name}â€¦ big games can take a minute.`);
+      sendStatus(g.key, 'slow', `Still starting ${g.name}… big games can take a minute.`);
     }
   }
   if (id === watchId) sendStatus(g.key, 'timeout', `${g.name} hasn't shown a window yet. It may still be loading.`);
@@ -701,7 +744,7 @@ ipcMain.handle('launch', async (_e, key) => {
     return;
   }
   const startPid = foregroundPid();
-  sendStatus(key, 'starting', `Starting ${g.name}${VIA[g.platform] || ''}â€¦`);
+  sendStatus(key, 'starting', `Starting ${g.name}${VIA[g.platform] || ''}…`);
   if (g.file) {
     const err = await shell.openPath(g.file);
     if (err) throw new Error(err);
@@ -741,12 +784,12 @@ async function coverNow(key) {
 async function findCoverAgain(key) {
   const g = library.games.find((x) => x.key === key);
   if (!g || !alive()) return;
-  win.webContents.send('cover-status', { key, text: `Looking for a cover for ${g.name}â€¦` });
+  win.webContents.send('cover-status', { key, text: `Looking for a cover for ${g.name}…` });
   forgetCover(key);
   const after = await coverNow(key);
   win.webContents.send('cover-status', { key, done: true, text: after && after.cover
-    ? `Found a cover for ${g.name}. Not the right one? Right-click it â†’ Choose the right gameâ€¦`
-    : `No cover found for ${g.name}. Try right-click â†’ Choose the right gameâ€¦` });
+    ? `Found a cover for ${g.name}. Not the right one? Right-click it → Choose the right game…`
+    : `No cover found for ${g.name}. Try right-click → Choose the right game…` });
 }
 // Small preview images for the picker (the page can't load remote images directly).
 async function previewOf(urls) {
@@ -790,6 +833,83 @@ ipcMain.handle('cover-pick', async (_e, { key, source, id }) => {
   const after = await coverNow(key);
   return { ok: !!(after && after.cover) };
 });
+// ---------- Play Later: games to play next, or ones you don't own yet ----------
+// Kept in the settings as playLater: [{ id, name, key?, cover?, added }]. A game on the shelf is
+// linked by key and shows its shelf cover; anything else gets a cover looked up by name.
+const LATER_DIR = 'later';
+const laterList = () => (Array.isArray(readConfig().playLater) ? readConfig().playLater : []);
+const sendLater = () => { if (alive()) win.webContents.send('later-changed'); };
+const nameKey = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+function laterView() {
+  const games = library.games || [];
+  return laterList().map((it) => {
+    const g = (it.key && games.find((x) => x.key === it.key)) || games.find((x) => nameKey(x.name) === nameKey(it.name));
+    if (g) return { ...it, key: g.key, name: g.name, owned: true, cover: g.cover || null, coverV: g.coverV, platform: g.platform };
+    // the demo never goes online: its made-up games keep their drawn covers
+    return { ...it, owned: false, coverV: it.coverV, drawn: DEMO && !process.env.GAME_SHELF_SELFTEST_LATER };
+  });
+}
+const laterJobs = new Set();
+async function laterCover(id) {
+  if ((DEMO && !process.env.GAME_SHELF_SELFTEST_LATER) || laterJobs.has(id)) return;
+  const it = laterList().find((x) => x.id === id);
+  if (!it || it.cover || it.key) return;
+  laterJobs.add(id);
+  try {
+    const dir = path.join(COVERS, LATER_DIR);
+    fs.mkdirSync(dir, { recursive: true });
+    const base = `${slug(it.name)}-${id.slice(-4)}`;
+    let file = null;
+    const sid = await steamSearch(it.name).catch(() => null);
+    if (sid && await steamDownload(sid, path.join(dir, base + '.jpg')).catch(() => false)) file = base + '.jpg';
+    if (!file) file = await wikiCover(it.name, path.join(dir, base)).catch(() => null);
+    editConfig((c) => {
+      const x = (c.playLater || []).find((y) => y.id === id);
+      if (!x) return;
+      if (file) { x.cover = `${LATER_DIR}/${file}`; x.coverV = Date.now(); } else x.noCover = true;
+    });
+  } finally { laterJobs.delete(id); }
+  sendLater();
+}
+function addLater({ name, key }) {
+  const g = key && (library.games || []).find((x) => x.key === key);
+  const n = String((g && g.name) || name || '').trim().slice(0, 120);
+  if (!n) return null;
+  const dup = laterView().find((x) => (key && x.key === key) || nameKey(x.name) === nameKey(n));
+  if (dup) return dup.id;
+  const id = `l${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  editConfig((c) => { c.playLater = [...(Array.isArray(c.playLater) ? c.playLater : []), { id, name: n, ...(g ? { key } : {}), added: new Date().toISOString().slice(0, 10) }]; });
+  sendLater();
+  laterCover(id);
+  return id;
+}
+function removeLater(id) {
+  let gone = null;
+  editConfig((c) => { gone = (c.playLater || []).find((x) => x.id === id); c.playLater = (c.playLater || []).filter((x) => x.id !== id); });
+  if (gone && gone.cover && gone.cover.startsWith(LATER_DIR + '/')) fs.rm(path.join(COVERS, gone.cover), { force: true }, () => {});
+  sendLater();
+}
+ipcMain.handle('later-get', () => {
+  const v = laterView();
+  for (const it of v) if (!it.owned && !it.cover && !it.noCover) laterCover(it.id); // covers still missing (e.g. added offline)
+  return v;
+});
+ipcMain.handle('later-add', (_e, item) => addLater(item || {}));
+ipcMain.handle('later-remove', (_e, id) => removeLater(id));
+ipcMain.handle('later-move', (_e, { id, dir }) => {
+  editConfig((c) => {
+    const l = Array.isArray(c.playLater) ? c.playLater : [];
+    const i = l.findIndex((x) => x.id === id), j = i + (dir < 0 ? -1 : 1);
+    if (i < 0 || j < 0 || j >= l.length) return;
+    [l[i], l[j]] = [l[j], l[i]];
+  });
+  sendLater();
+});
+ipcMain.handle('later-retry-cover', (_e, id) => {
+  editConfig((c) => { const x = (c.playLater || []).find((y) => y.id === id); if (x) { delete x.noCover; delete x.cover; } });
+  return laterCover(id);
+});
+
 function detailsFor(key) {
   const g = library.games.find((x) => x.key === key);
   if (!g) return Promise.resolve(null);
@@ -817,9 +937,15 @@ ipcMain.on('game-menu', (_e, key) => {
   Menu.buildFromTemplate([
     { label: `Play ${g.name}`, click: () => win.webContents.send('play', key) },
     {
-      label: (readConfig().favourites || []).includes(key) ? 'Remove from Favourites' : 'Add to Favourites â™¥',
+      label: (readConfig().favourites || []).includes(key) ? 'Remove from Favourites' : 'Add to Favourites ♥',
       click: () => toggleFavourite(key),
     },
+    (() => {
+      const it = laterView().find((x) => x.key === key);
+      return it
+        ? { label: 'Remove from Play Later', click: () => removeLater(it.id) }
+        : { label: 'Add to Play Later', click: () => { addLater({ key }); if (alive()) win.webContents.send('later-toast', `${g.name} added to Play Later`); } };
+    })(),
     {
       label: 'Genre',
       submenu: (() => {
@@ -839,9 +965,9 @@ ipcMain.on('game-menu', (_e, key) => {
     },
     { type: 'separator' },
     { label: 'Find cover again', enabled: !DEMO, click: () => findCoverAgain(key) },
-    { label: 'Choose the right gameâ€¦', enabled: !DEMO, click: () => { if (alive()) win.webContents.send('cover-picker', key); } },
+    { label: 'Choose the right game…', enabled: !DEMO, click: () => { if (alive()) win.webContents.send('cover-picker', key); } },
     {
-      label: 'Use my own imageâ€¦',
+      label: 'Use my own image…',
       enabled: !DEMO,
       click: async () => {
         const r = await dialog.showOpenDialog(win, {

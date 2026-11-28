@@ -15,12 +15,20 @@
   const RECENT_KEY = 'gameShelf.recent';
   const PREVIEW = !window.shelfAPI;
   function applyTheme(t) {
-    const theme = ['walnut', 'oak', 'midnight', 'neon', 'glass', 'arcade', 'gameboy', 'vhs'].includes(t) ? t : 'walnut';
+    const theme = ['store', 'walnut', 'oak', 'midnight', 'neon', 'glass', 'arcade', 'gameboy', 'vhs'].includes(t) ? t : 'store';
     document.documentElement.dataset.theme = theme;
     try { localStorage.setItem('gameShelf.theme', theme); } catch { /* ignore */ }
   }
-  try { applyTheme(localStorage.getItem('gameShelf.theme')); } catch { applyTheme('walnut'); }
+  try { applyTheme(localStorage.getItem('gameShelf.theme')); } catch { applyTheme('store'); }
   try { document.documentElement.dataset.cases = localStorage.getItem('gameShelf.cases') || 'covers'; } catch { document.documentElement.dataset.cases = 'covers'; }
+  // The shop sign's name (90s Game Store theme). Remembered locally so the start-up sign shows it at once.
+  const DEFAULT_SHOP = 'PRESS START';
+  function applyShopName(n) {
+    const name = (n || '').trim() || DEFAULT_SHOP;
+    for (const e of document.querySelectorAll('.shop-name')) e.textContent = name.toUpperCase();
+    try { localStorage.setItem('gameShelf.shopName', n || ''); } catch { /* ignore */ }
+  }
+  try { applyShopName(localStorage.getItem('gameShelf.shopName')); } catch { applyShopName(''); }
 
   // In the app, preload.js exposes window.shelfAPI. Opened as a plain web page it shows an empty shelf.
   const api = window.shelfAPI || {
@@ -89,25 +97,32 @@
   }
 
   function measure() {
-    const probe = el('div'); probe.style.cssText = 'position:absolute;visibility:hidden;width:var(--w);height:var(--gap)';
+    // --stride: how far apart cases sit (the display stand overlaps them in two staggered rows)
+    const probe = el('div'); probe.style.cssText = 'position:absolute;visibility:hidden;width:var(--stride, var(--w));height:var(--gap)';
+    const probe2 = el('div'); probe2.style.cssText = 'position:absolute;visibility:hidden;width:calc(var(--w) - var(--stride, var(--w)))';
+    document.body.appendChild(probe2);
+    const overhang = probe2.getBoundingClientRect().width;
+    probe2.remove();
     document.body.appendChild(probe);
     const r = probe.getBoundingClientRect();
     probe.remove();
     const width = shelvesEl.clientWidth - parseFloat(getComputedStyle(shelvesEl).paddingLeft) * 2 - 36;
     // Narrow styles (spines) give each section a minimum width so its brass label fits.
-    const segMin = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--seg-min')) || 0;
-    return { caseW: r.width, gap: r.height, width, segMin };
+    const rootCss = getComputedStyle(document.documentElement);
+    const segMin = parseFloat(rootCss.getPropertyValue('--seg-min')) || 0;
+    const tagChar = parseFloat(rootCss.getPropertyValue('--tag-char')) || 7.5; // label width per letter
+    return { caseW: r.width, gap: r.height, width: width - overhang, segMin, overhang, tagChar };
   }
 
   // Pack platform groups onto shared shelves, separated by bookends.
   // A small group is moved to the next shelf rather than split.
-  function pack(gs, { caseW, gap, width, segMin = 0 }) {
+  function pack(gs, { caseW, gap, width, segMin = 0, overhang = 0, tagChar = 7.5 }) {
     // the brass label is ~7.5px per uppercase letter plus its dot, count and padding
-    const labelW = (name) => (segMin ? Math.max(segMin, name.length * 7.5 + 56) : 0);
+    const labelW = (name) => (segMin ? Math.max(segMin, name.length * tagChar + 60) : 0);
     let minW = 0;
     const segW = (n) => Math.max(n * caseW + (n - 1) * gap, minW);
     const perRow = Math.max(1, Math.floor((width + gap) / (caseW + gap)));
-    const divW = 10 + gap;
+    const divW = 10 + gap + overhang;
     const rows = [];
     let cur = { segs: [], used: 0 };
     const flush = () => { if (cur.segs.length) rows.push(cur); cur = { segs: [], used: 0 }; };
@@ -278,8 +293,12 @@
         const box = el('div', 'seg');
         box.style.setProperty('--accent', accentOf(seg.name));
         if (seg.minW) box.style.minWidth = `${seg.minW}px`;
-        seg.games.forEach((g) => box.appendChild(caseNode(g, i++, s)));
-        box.append(el('div', 'glow'),
+        seg.games.forEach((g, j) => {
+          const c = caseNode(g, i++, s);
+          if (j % 2) c.classList.add('back'); // display stand: every other case on the raised back step
+          box.appendChild(c);
+        });
+        box.append(el('div', 'riser'), el('div', 'glow'),
           el('div', 'tag', `${esc(seg.name)}${seg.cont ? '' : ` <small>${seg.total}</small>`}`));
         games.appendChild(box);
       });
@@ -306,6 +325,11 @@
     sf.append(sfBg, el('div', 'sf-band'), sfTitle, sfMark);
     tilt.append(art, el('div', 'spine'), sf, el('div', 'cart-grip'), el('div', 'shine'));
     c.dataset.platform = g.platform || '';
+    {
+      const h = hue(g.name);
+      tilt.dataset.price = `£${[9, 12, 14, 17, 19, 24, 29, 34, 39, 44][h % 10]}.99`;
+      tilt.style.setProperty('--sticker', ['#ff9a1f', '#ff4f7b', '#3fd0ff', '#b8f23a', '#ffd51e'][(h >> 2) % 5]);
+    }
     if ((lib.favourites || []).includes(g.key)) tilt.appendChild(el('div', 'fav-badge', '♥'));
     c.append(el('div', 'shadow'), tilt, el('div', 'label', `${esc(g.name)}<small>${esc(g.platform)}</small>`));
     c.addEventListener('pointermove', (e) => {
@@ -670,22 +694,55 @@
     if (id !== 'off' && sfx.previewHover) { if (!sfx.enabled) toast('Sounds are off: click the speaker button to hear them'); else sfx.previewHover(); }
   });
   api.onLaunchStatus((s) => { if (viewer && viewer.onStatus) viewer.onStatus(s); });
-  api.onPlay(async (key) => {
-    const c = [...document.querySelectorAll('.case')].find((x) => x.dataset.key === key);
+  async function playKey(key) {
     const g = lib.games.find((x) => x.key === key);
-    if (!c || !g || viewer || launching) return;
+    if (!g || viewer || launching) return;
+    let c = [...document.querySelectorAll('.case')].find((x) => x.dataset.key === key);
+    if (!c) { filter = 'All'; searchEl.value = ''; renderChips(); render(); c = [...document.querySelectorAll('.case')].find((x) => x.dataset.key === key); }
+    if (!c) return;
     await openCase(g, c);
     playFromViewer();
-  });
+  }
+  api.onPlay(playKey);
+  window.gameShelfPlay = playKey;
+
+  // "Shop sign name…" (palette menu): a small box to type the name in
+  function editShopName() {
+    if (document.querySelector('.shop-namer')) return;
+    const box = el('div', 'cover-picker shop-namer');
+    const card = el('form', 'cp-card');
+    card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', 'Shop sign name');
+    card.innerHTML = '<div class="cp-head"><h2>Name your shop</h2></div><p class="cp-foot">Shown on the sign in the 90s Game Store theme. Leave it empty for the default.</p>';
+    const row = el('div', 'cp-form');
+    const input = el('input'); input.maxLength = 24; input.spellcheck = false; input.placeholder = DEFAULT_SHOP;
+    input.value = lib.shopName || '';
+    const save = el('button', 'g-btn primary', 'Save'); save.type = 'submit';
+    const cancel = el('button', 'g-btn', 'Cancel'); cancel.type = 'button';
+    row.append(input, save, cancel);
+    card.appendChild(row);
+    box.appendChild(card);
+    const close = () => { box.classList.remove('on'); window.removeEventListener('keydown', keys, true); setTimeout(() => box.remove(), 300); };
+    const keys = (e) => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } };
+    window.addEventListener('keydown', keys, true);
+    cancel.onclick = close;
+    box.addEventListener('mousedown', (e) => { if (e.target === box) close(); });
+    card.onsubmit = async (e) => { e.preventDefault(); const n = await api.setShopName(input.value); lib.shopName = n; applyShopName(n); close(); };
+    document.body.appendChild(box);
+    requestAnimationFrame(() => box.classList.add('on'));
+    input.focus(); input.select();
+  }
+  if (api.onShopNameEdit) api.onShopNameEdit(editShopName);
+  window.gameShelfShopName = editShopName;
 
   const ARRANGE_LABEL = { platform: 'Platform', genre: 'Genre', az: 'A–Z', played: 'Most played' };
   function applyCaseStyle(st) {
-    const style = ['covers', 'spines', 'carts'].includes(st) ? st : 'covers';
+    const style = ['covers', 'stand', 'spines', 'carts'].includes(st) ? st : 'covers';
     if (document.documentElement.dataset.cases !== style) { document.documentElement.dataset.cases = style; fit = 1; }
     try { localStorage.setItem('gameShelf.cases', style); } catch { /* ignore */ }
   }
   function syncArrange() {
     applyTheme(lib.theme);
+    applyShopName(lib.shopName);
     applyCaseStyle(lib.caseStyle);
     if (lib.hoverSound) sfx.hoverStyle = lib.hoverSound;
     const l = $('#arrangeLabel');
@@ -722,7 +779,8 @@
     const w = $('#welcome');
     $('#wHello').textContent = greeting();
     const started = performance.now();
-    sfx.welcome();
+    const shop = () => document.documentElement.dataset.theme === 'store';
+    if (shop()) sfx.shopFront(); else sfx.welcome();
 
     // a click or any key skips the rest of the welcome
     let skip;
@@ -739,16 +797,18 @@
     const n = lib.games.length;
     $('#wSub').textContent = n ? `${n} game${n === 1 ? '' : 's'} ready to play` : 'No games found yet';
 
-    const length = reduceMotion() ? 900 : 2300;
+    const length = reduceMotion() ? 900 : shop() ? 2700 : 2300;
     await Promise.race([wait(Math.max(0, length - (performance.now() - started))), skipped]);
     document.removeEventListener('keydown', onKey);
 
     await syncArrange();
+    const rolling = shop() && !reduceMotion();
     w.classList.add('out');
+    if (rolling) { sfx.shutter(); await wait(550); } // unlock, then the cases drop in as it rolls up
     renderChips(); render();
     firstDrawn = true;
     if (window.gameShelfGuide) window.gameShelfGuide.boot(lib);
-    setTimeout(() => w.remove(), 900);
+    setTimeout(() => w.remove(), rolling ? 2300 : 900);
   }
 
   clock(); setInterval(clock, 10000);
