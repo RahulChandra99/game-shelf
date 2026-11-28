@@ -77,7 +77,7 @@
         id: 'theme',
         title: 'Pick a style',
         target: () => $('#themeBtn'),
-        body: () => html('div', '', '<p>Five looks for your shelves: <b>Walnut</b>, <b>Oak</b>, <b>Midnight</b>, <b>Neon</b> and <b>Glass</b>.</p>'),
+        body: () => html('div', '', '<p>Looks for your shelves: <b>Walnut</b>, <b>Oak</b>, <b>Midnight</b>, <b>Neon</b>, <b>Glass</b>, and three retro ones: <b>Arcade</b>, <b>Game Boy</b> and <b>VHS</b>. You can also show games as <b>spines</b> or <b>cartridges</b>.</p>'),
       },
       {
         id: 'sound',

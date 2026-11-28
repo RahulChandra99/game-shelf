@@ -23,7 +23,8 @@
 - **Favourites:** heart a game and it gets its own shelf at the top.
 - **Three ways to show your games:** covers facing out, **spines** (cases side by side, like a real
   shelf of boxed games) or **cartridges**.
-- **Five themes:** Walnut, Oak, Midnight, Neon and Glass shelves, from the palette button.
+- **Eight themes:** Walnut, Oak, Midnight, Neon and Glass, plus three rough-around-the-edges retro
+  ones: **Arcade** (CRT scanlines), **Game Boy** (four shades of green) and **VHS** (90s bedroom).
 - **Finds your games automatically:** shortcuts on your desktop (or any folder you choose) plus games
   installed through **Steam, Epic Games, Ubisoft Connect and Xbox / Game Pass**. A game that's in two
   places shows up once; uninstalled games drop off by themselves.
@@ -70,6 +71,12 @@ the shelf.
 | Neon | Glass |
 | --- | --- |
 | <img src="docs/screenshots/theme-neon.png" alt="The shelf in the Neon theme: black gloss shelves with glowing edges"> | <img src="docs/screenshots/theme-glass.png" alt="The shelf in the Glass theme: frosted glass shelves over a soft gradient"> |
+
+Retro:
+
+| Arcade | Game Boy | VHS |
+| --- | --- | --- |
+| <img src="docs/screenshots/theme-arcade.png" alt="The Arcade theme: starfield, chunky blue pixel shelves and CRT scanlines"> | <img src="docs/screenshots/theme-gameboy.png" alt="The Game Boy theme: everything in four shades of green"> | <img src="docs/screenshots/theme-vhs.png" alt="The VHS theme: white laminate shelves, label-tape tags and film grain"> |
 
 ## Install
 
@@ -141,7 +148,7 @@ read or change anything on your PC.
 | **♡ Favourite** (with a case out) | Put the game on the Favourites shelf at the top, or take it off |
 | **Arrange** button (top right) | Shelves by Platform, Genre, A–Z or Most played |
 | **?** button (top right) | The setup guide: where games come from, and a tour of the shelf |
-| Palette button (top right) | Show games as covers, spines or cartridges; theme: Walnut, Oak, Midnight, Neon or Glass |
+| Palette button (top right) | Show games as covers, spines or cartridges; pick one of eight themes |
 | Right-click the speaker button | Choose the hover sound (each one plays as you pick it) |
 | Right-click a game → **Genre** | Put it on a different genre shelf |
 | Right-click empty space | Refresh, hide the shelf, arrange shelves, choose a monitor, settings, quit |
@@ -218,7 +225,7 @@ settings file**. Changes apply on the next refresh or restart. Everything is opt
   "genre": { "Some Game": "Stealth" },
   // How each game looks: "covers", "spines" or "carts" (palette button → Show games as).
   "caseStyle": "covers",
-  // Shelf style: "walnut", "oak", "midnight", "neon" or "glass" (the palette button sets it).
+  // Shelf style: "walnut", "oak", "midnight", "neon", "glass", "arcade", "gameboy" or "vhs".
   "theme": "walnut",
   // Games on the Favourites shelf (the ♡ Favourite button fills this in).
   "favourites": ["Some Game"],

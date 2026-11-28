@@ -736,3 +736,104 @@ html[data-cases="carts"] .cart-grip {
 }
 html[data-cases="carts"] .shine { opacity: .4; }
 html[data-cases="carts"] .fav-badge { top: 12%; right: 11%; }
+
+/* ---------- retro themes: rough on purpose (hard edges, flat colours, no soft glow) ---------- */
+html[data-theme="arcade"], html[data-theme="gameboy"], html[data-theme="vhs"] {
+  --board-grain: linear-gradient(transparent, transparent);
+}
+html[data-theme="arcade"] .seg .tag, html[data-theme="gameboy"] .seg .tag, html[data-theme="vhs"] .seg .tag,
+html[data-theme="arcade"] .clock, html[data-theme="gameboy"] .clock {
+  font-family: Consolas, "Lucida Console", "Courier New", monospace;
+}
+html[data-theme="arcade"] .seg .tag, html[data-theme="gameboy"] .seg .tag { border-radius: 0; letter-spacing: .14em; }
+html[data-theme="arcade"] .seg .glow, html[data-theme="gameboy"] .seg .glow { box-shadow: none; animation: none; height: 4px; border-radius: 0; }
+html[data-theme="arcade"] .board .top, html[data-theme="gameboy"] .board .top, html[data-theme="vhs"] .board .top { transform: none; top: -4px; height: 8px; border-radius: 0; }
+html[data-theme="arcade"] .board .front, html[data-theme="gameboy"] .board .front { border-radius: 0; }
+
+/* Arcade: a CRT in a dark arcade, chunky blue cabinet shelves, scanlines over everything */
+html[data-theme="arcade"] {
+  --bg: #000;
+  --ink: #f4f1e6;
+  --wall: radial-gradient(1px 1px at 20% 30%, #fff 50%, transparent 51%) 0 0 / 97px 89px,
+    radial-gradient(1px 1px at 70% 60%, #9cf 50%, transparent 51%) 0 0 / 131px 113px,
+    radial-gradient(2px 2px at 40% 80%, #ff4fd8 50%, transparent 51%) 0 0 / 211px 173px,
+    #05030c;
+  --wall-pattern: linear-gradient(transparent, transparent);
+  --spot: rgba(80, 60, 255, .1);
+  --dust: transparent;
+  --board-top: #4a7bff;
+  --board-front: linear-gradient(#2346c8 0 50%, #1a339a 50%);
+  --board-edge: inset 0 3px 0 #8fb0ff, inset 0 -3px 0 #0c1b5c;
+  --divider: #2346c8;
+  --tag-bg: #ffd400;
+  --tag-ink: #000;
+  --welcome: #05030c;
+}
+html[data-theme="arcade"] .seg .tag { box-shadow: 3px 3px 0 #000; }
+html[data-theme="arcade"] .divider { border-radius: 0; box-shadow: 3px 3px 0 #000; }
+html[data-theme="arcade"] .tilt { box-shadow: 5px 5px 0 rgba(0,0,0,.85); }
+html[data-theme="arcade"] .time { text-shadow: 3px 3px 0 #ff2fb4, -2px -2px 0 #19e3ff; }
+html[data-theme="arcade"] body::after { /* scanlines + a CRT vignette */
+  content: ""; position: fixed; inset: 0; z-index: 30; pointer-events: none;
+  background: repeating-linear-gradient(rgba(0,0,0,.22) 0 1px, transparent 1px 3px),
+    radial-gradient(130% 120% at 50% 50%, transparent 60%, rgba(0,0,0,.55) 100%);
+}
+
+/* Game Boy: four shades of green, a dithered wall, flat pixel shelves */
+html[data-theme="gameboy"] {
+  --bg: #0f380f;
+  --ink: #c9dc8c;
+  --ink-dim: rgba(201, 220, 140, .7);
+  --wall: repeating-conic-gradient(#173f17 0 25%, #0f380f 0 50%) 0 0 / 4px 4px;
+  --wall-pattern: linear-gradient(transparent, transparent);
+  --spot: rgba(139, 172, 15, .12);
+  --dust: rgba(155, 188, 15, .7);
+  --board-top: #9bbc0f;
+  --board-front: linear-gradient(#8bac0f 0 40%, #306230 40%);
+  --board-edge: inset 0 -4px 0 #0f380f;
+  --divider: #306230;
+  --tag-bg: #9bbc0f;
+  --tag-ink: #0f380f;
+  --welcome: #0f380f;
+}
+html[data-theme="gameboy"] .seg .glow { background: #8bac0f; }
+html[data-theme="gameboy"] .seg::before { display: none; }
+html[data-theme="gameboy"] .seg .tag { box-shadow: 0 0 0 2px #0f380f; }
+html[data-theme="gameboy"] .seg .tag::before { background: #0f380f; box-shadow: none; border-radius: 0; }
+html[data-theme="gameboy"] .divider { border-radius: 0; box-shadow: 3px 0 0 #0f380f; }
+html[data-theme="gameboy"] .tilt { box-shadow: 4px 4px 0 #0a260a; }
+html[data-theme="gameboy"] .desk-btn, html[data-theme="gameboy"] .search, html[data-theme="gameboy"] .chip { border-radius: 0; background: #306230; border-color: #8bac0f; }
+
+/* VHS: a 90s bedroom: cheap white laminate shelves, film grain, a tracking line rolling down */
+html[data-theme="vhs"] {
+  --bg: #120f1e;
+  --wall: radial-gradient(120% 90% at 50% 0%, #2b2347 0%, #171329 55%, #0b0914 100%);
+  --wall-pattern: repeating-linear-gradient(135deg, rgba(80, 220, 200, .05) 0 14px, transparent 14px 46px, rgba(255, 90, 170, .05) 46px 60px, transparent 60px 92px);
+  --spot: rgba(255, 230, 200, .07);
+  --dust: rgba(255, 255, 255, .5);
+  --board-top: #ecebe4;
+  --board-front: linear-gradient(#e2e0d6 0 70%, #6b4a2b 70% 78%, #d6d3c8 78%);
+  --board-edge: inset 0 1px 0 #fff;
+  --divider: #e2e0d6;
+  --tag-bg: #111;
+  --tag-ink: #f2f2f2;
+  --welcome: #120f1e;
+}
+html[data-theme="vhs"] .seg .tag { border-radius: 1px; letter-spacing: .2em; font-weight: 700; box-shadow: 0 1px 0 rgba(255,255,255,.15), 0 2px 3px rgba(0,0,0,.6); transform: rotate(-.6deg); }
+html[data-theme="vhs"] .seg:nth-child(even) .tag { transform: rotate(.8deg); }
+html[data-theme="vhs"] .seg .tag::before { display: none; }
+html[data-theme="vhs"] .time { text-shadow: 2px 0 0 rgba(255, 40, 80, .7), -2px 0 0 rgba(40, 200, 255, .7); font-family: Consolas, "Courier New", monospace; letter-spacing: .04em; }
+html[data-theme="vhs"] body::after { /* film grain */
+  content: ""; position: fixed; inset: 0; z-index: 30; pointer-events: none; opacity: .09; mix-blend-mode: screen;
+  background: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'160'%20height%3D'160'%3E%3Cfilter%20id%3D'n'%3E%3CfeTurbulence%20type%3D'fractalNoise'%20baseFrequency%3D'.9'%20numOctaves%3D'2'%20stitchTiles%3D'stitch'%2F%3E%3CfeColorMatrix%20values%3D'0%200%200%200%201%20%200%200%200%200%201%20%200%200%200%200%201%20%200%200%200%20.55%200'%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D'160'%20height%3D'160'%20filter%3D'url(%23n)'%2F%3E%3C%2Fsvg%3E");
+  animation: vhsGrain .5s steps(4) infinite;
+}
+html[data-theme="vhs"] body::before { /* tracking line */
+  content: ""; position: fixed; left: 0; right: 0; top: -10%; height: 7%; z-index: 31; pointer-events: none;
+  background: linear-gradient(transparent, rgba(255,255,255,.06) 40%, rgba(255,255,255,.12) 50%, rgba(255,255,255,.06) 60%, transparent);
+  animation: vhsTrack 9s linear infinite;
+}
+@keyframes vhsGrain { 25% { background-position: 37px 11px; } 50% { background-position: -23px 41px; } 75% { background-position: 13px -29px; } }
+@keyframes vhsTrack { to { top: 110%; } }
+@media (prefers-reduced-motion: reduce) { html[data-theme="vhs"] body::after, html[data-theme="vhs"] body::before { animation: none; } }
+html[data-theme="arcade"] .time, html[data-theme="gameboy"] .time { font-family: Consolas, "Lucida Console", "Courier New", monospace; font-weight: 700; }

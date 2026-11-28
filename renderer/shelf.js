@@ -15,7 +15,7 @@
   const RECENT_KEY = 'gameShelf.recent';
   const PREVIEW = !window.shelfAPI;
   function applyTheme(t) {
-    const theme = ['walnut', 'oak', 'midnight', 'neon', 'glass'].includes(t) ? t : 'walnut';
+    const theme = ['walnut', 'oak', 'midnight', 'neon', 'glass', 'arcade', 'gameboy', 'vhs'].includes(t) ? t : 'walnut';
     document.documentElement.dataset.theme = theme;
     try { localStorage.setItem('gameShelf.theme', theme); } catch { /* ignore */ }
   }

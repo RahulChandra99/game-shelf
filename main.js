@@ -480,7 +480,7 @@ function screenshotTour() {
     await sleep(400); await capture(path.join(SCREENSHOTS, 'genre-favourites.png'), W);
 
     // The other themes.
-    for (const id of ['oak', 'midnight', 'neon', 'glass']) {
+    for (const id of ['oak', 'midnight', 'neon', 'glass', 'arcade', 'gameboy', 'vhs']) {
       await js(`document.documentElement.dataset.theme = ${JSON.stringify(id)}`);
       await sleep(500); await capture(path.join(SCREENSHOTS, `theme-${id}.png`), W);
     }
@@ -539,7 +539,8 @@ const caseStyleItems = () => {
   const cur = readConfig().caseStyle || 'covers';
   return CASE_STYLES.map(([id, label]) => ({ label, type: 'radio', checked: cur === id, click: () => setCaseStyle(id) }));
 };
-const THEMES = [['walnut', 'Walnut'], ['oak', 'Oak'], ['midnight', 'Midnight'], ['neon', 'Neon'], ['glass', 'Glass']];
+const THEMES = [['walnut', 'Walnut'], ['oak', 'Oak'], ['midnight', 'Midnight'], ['neon', 'Neon'], ['glass', 'Glass'],
+  ['arcade', 'Arcade (retro)'], ['gameboy', 'Game Boy (retro)'], ['vhs', 'VHS (retro)']];
 function setTheme(id) { editConfig((c) => { c.theme = id; }); refreshPage(); }
 const themeItems = () => {
   const cur = readConfig().theme || 'walnut';
