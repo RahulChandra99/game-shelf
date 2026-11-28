@@ -20,6 +20,7 @@
     try { localStorage.setItem('gameShelf.theme', theme); } catch { /* ignore */ }
   }
   try { applyTheme(localStorage.getItem('gameShelf.theme')); } catch { applyTheme('walnut'); }
+  try { document.documentElement.dataset.cases = localStorage.getItem('gameShelf.cases') || 'covers'; } catch { document.documentElement.dataset.cases = 'covers'; }
 
   // In the app, preload.js exposes window.shelfAPI. Opened as a plain web page it shows an empty shelf.
   const api = window.shelfAPI || {
@@ -93,12 +94,18 @@
     const r = probe.getBoundingClientRect();
     probe.remove();
     const width = shelvesEl.clientWidth - parseFloat(getComputedStyle(shelvesEl).paddingLeft) * 2 - 36;
-    return { caseW: r.width, gap: r.height, width };
+    // Narrow styles (spines) give each section a minimum width so its brass label fits.
+    const segMin = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--seg-min')) || 0;
+    return { caseW: r.width, gap: r.height, width, segMin };
   }
 
   // Pack platform groups onto shared shelves, separated by bookends.
   // A small group is moved to the next shelf rather than split.
-  function pack(gs, { caseW, gap, width }) {
+  function pack(gs, { caseW, gap, width, segMin = 0 }) {
+    // the brass label is ~7.5px per uppercase letter plus its dot, count and padding
+    const labelW = (name) => (segMin ? Math.max(segMin, name.length * 7.5 + 56) : 0);
+    let minW = 0;
+    const segW = (n) => Math.max(n * caseW + (n - 1) * gap, minW);
     const perRow = Math.max(1, Math.floor((width + gap) / (caseW + gap)));
     const divW = 10 + gap;
     const rows = [];
@@ -106,15 +113,17 @@
     const flush = () => { if (cur.segs.length) rows.push(cur); cur = { segs: [], used: 0 }; };
     for (const grp of gs) {
       const games = [...grp.games];
+      minW = labelW(grp.name);
       let first = true;
       while (games.length) {
         const lead = cur.segs.length ? divW + gap : 0;
-        const fit = Math.floor((width - cur.used - lead + gap) / (caseW + gap));
+        let fit = Math.floor((width - cur.used - lead + gap) / (caseW + gap));
+        if (fit >= 1 && cur.used + lead + segW(Math.min(fit, games.length)) > width) fit = 0;
         const wouldSplit = fit < games.length;
         if (cur.segs.length && (fit < 1 || (wouldSplit && (games.length <= perRow || fit < 3)))) { flush(); continue; }
         const take = Math.max(1, Math.min(fit, games.length));
-        cur.segs.push({ name: grp.name, total: grp.games.length, cont: !first, games: games.splice(0, take) });
-        cur.used += lead + take * caseW + (take - 1) * gap;
+        cur.segs.push({ name: grp.name, total: grp.games.length, cont: !first, minW, games: games.splice(0, take) });
+        cur.used += lead + segW(take);
         first = false;
         if (games.length) flush();
       }
@@ -265,6 +274,7 @@
         if (k) games.appendChild(el('div', 'divider'));
         const box = el('div', 'seg');
         box.style.setProperty('--accent', accentOf(seg.name));
+        if (seg.minW) box.style.minWidth = `${seg.minW}px`;
         seg.games.forEach((g) => box.appendChild(caseNode(g, i++, s)));
         box.append(el('div', 'glow'),
           el('div', 'tag', `${esc(seg.name)}${seg.cont ? '' : ` <small>${seg.total}</small>`}`));
@@ -283,7 +293,16 @@
     c.style.setProperty('--i', i); c.style.setProperty('--s', s);
     const tilt = el('div', 'tilt');
     const art = el('div', 'art'); art.appendChild(artNode(g));
-    tilt.append(art, el('div', 'spine'), el('div', 'shine'));
+    // Spine view: title down a slim spine over a blurred copy of the cover. Cartridge view: grip ridges.
+    const sf = el('div', 'sf');
+    const sfBg = el('div', 'sf-bg');
+    if (g.cover) sfBg.style.backgroundImage = `url("${api.coverUrl(g.cover, g.coverV)}")`;
+    else sfBg.style.setProperty('--hue', hue(g.name));
+    const sfTitle = el('div', 'sf-title'); sfTitle.textContent = g.name;
+    const sfMark = el('div', 'sf-mark'); sfMark.textContent = (g.platform || '?').charAt(0);
+    sf.append(sfBg, el('div', 'sf-band'), sfTitle, sfMark);
+    tilt.append(art, el('div', 'spine'), sf, el('div', 'cart-grip'), el('div', 'shine'));
+    c.dataset.platform = g.platform || '';
     if ((lib.favourites || []).includes(g.key)) tilt.appendChild(el('div', 'fav-badge', '♥'));
     c.append(el('div', 'shadow'), tilt, el('div', 'label', `${esc(g.name)}<small>${esc(g.platform)}</small>`));
     c.addEventListener('pointermove', (e) => {
@@ -657,8 +676,14 @@
   });
 
   const ARRANGE_LABEL = { platform: 'Platform', genre: 'Genre', az: 'A–Z', played: 'Most played' };
+  function applyCaseStyle(st) {
+    const style = ['covers', 'spines', 'carts'].includes(st) ? st : 'covers';
+    if (document.documentElement.dataset.cases !== style) { document.documentElement.dataset.cases = style; fit = 1; }
+    try { localStorage.setItem('gameShelf.cases', style); } catch { /* ignore */ }
+  }
   function syncArrange() {
     applyTheme(lib.theme);
+    applyCaseStyle(lib.caseStyle);
     if (lib.hoverSound) sfx.hoverStyle = lib.hoverSound;
     const l = $('#arrangeLabel');
     if (l) l.textContent = ARRANGE_LABEL[lib.arrange] || 'Platform';

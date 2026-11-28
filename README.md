@@ -21,6 +21,8 @@
 - **Your desktop becomes a game shelf.** A full-screen shelf sits *behind* all your windows, like a
   wallpaper you can click. Arrange the shelves by **platform, genre, A–Z or most played**.
 - **Favourites:** heart a game and it gets its own shelf at the top.
+- **Three ways to show your games:** covers facing out, **spines** (cases side by side, like a real
+  shelf of boxed games) or **cartridges**.
 - **Five themes:** Walnut, Oak, Midnight, Neon and Glass shelves, from the palette button.
 - **Finds your games automatically:** shortcuts on your desktop (or any folder you choose) plus games
   installed through **Steam, Epic Games, Ubisoft Connect and Xbox / Game Pass**. A game that's in two
@@ -49,6 +51,15 @@
 | Press Play: the case opens and the disc spins | Favourites shelf, shelves arranged by genre |
 | --- | --- |
 | <img src="docs/screenshots/play.png" alt="An open game case with its disc spinning and the launch status underneath"> | <img src="docs/screenshots/genre-favourites.png" alt="A Favourites shelf with heart badges above shelves grouped by genre"> |
+
+### Show games as
+
+Covers facing out (above), spines, or cartridges: palette button → **Show games as**, or right-click
+the shelf.
+
+| Spines: titles down each case, hover to pull one out | Cartridges: the cover becomes the label |
+| --- | --- |
+| <img src="docs/screenshots/style-spines.png" alt="Games shown as spines of cases standing side by side"> | <img src="docs/screenshots/style-carts.png" alt="Games shown as plastic cartridges with the cover art as the label"> |
 
 ### Themes
 
@@ -130,7 +141,7 @@ read or change anything on your PC.
 | **♡ Favourite** (with a case out) | Put the game on the Favourites shelf at the top, or take it off |
 | **Arrange** button (top right) | Shelves by Platform, Genre, A–Z or Most played |
 | **?** button (top right) | The setup guide: where games come from, and a tour of the shelf |
-| Palette button (top right) | Theme: Walnut, Oak, Midnight, Neon or Glass |
+| Palette button (top right) | Show games as covers, spines or cartridges; theme: Walnut, Oak, Midnight, Neon or Glass |
 | Right-click the speaker button | Choose the hover sound (each one plays as you pick it) |
 | Right-click a game → **Genre** | Put it on a different genre shelf |
 | Right-click empty space | Refresh, hide the shelf, arrange shelves, choose a monitor, settings, quit |
@@ -205,6 +216,8 @@ settings file**. Changes apply on the next refresh or restart. Everything is opt
   "arrange": "platform",
   // Your own genre for a game, overriding the automatic one (right-click → Genre fills this in).
   "genre": { "Some Game": "Stealth" },
+  // How each game looks: "covers", "spines" or "carts" (palette button → Show games as).
+  "caseStyle": "covers",
   // Shelf style: "walnut", "oak", "midnight", "neon" or "glass" (the palette button sets it).
   "theme": "walnut",
   // Games on the Favourites shelf (the ♡ Favourite button fills this in).

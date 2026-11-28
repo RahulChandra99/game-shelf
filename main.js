@@ -395,6 +395,25 @@ function selfTest() {
         state.viewer.closedAgain = await js(`!document.querySelector('.viewer')`);
       }
     }
+    if (process.env.GAME_SHELF_SELFTEST_STYLES) { // one screenshot per "Show games as" style, plus a hover in each
+      const before = readConfig().caseStyle;
+      for (const [id] of CASE_STYLES) {
+        editConfig((c) => { c.caseStyle = id; });
+        refreshPage();
+        await sleep(1800);
+        await capture(SELFTEST.replace(/\.png$/i, `-style-${id}.png`));
+        const r = await js(`(() => { const c = document.querySelectorAll('.case')[6]; if (!c) return null; const b = c.getBoundingClientRect(); return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) }; })()`);
+        if (r) {
+          win.webContents.sendInputEvent({ type: 'mouseMove', x: r.x, y: r.y });
+          await sleep(900);
+          await capture(SELFTEST.replace(/\.png$/i, `-style-${id}-hover.png`));
+          win.webContents.sendInputEvent({ type: 'mouseMove', x: 5, y: 5 });
+        }
+      }
+      editConfig((c) => { if (before) c.caseStyle = before; else delete c.caseStyle; });
+      refreshPage();
+      await sleep(1200);
+    }
     if (process.env.GAME_SHELF_SELFTEST_COVERS) { // "<key to find again>|<key to pick>|<wiki title>"
       const [againKey, pickKey, title] = process.env.GAME_SHELF_SELFTEST_COVERS.split('|');
       await findCoverAgain(againKey);
@@ -466,6 +485,16 @@ function screenshotTour() {
       await sleep(500); await capture(path.join(SCREENSHOTS, `theme-${id}.png`), W);
     }
 
+    // "Show games as": spines and cartridges.
+    editConfig((c) => { c.arrange = 'platform'; c.favourites = []; });
+    await js(`document.documentElement.dataset.theme = 'walnut'`);
+    for (const id of ['spines', 'carts']) {
+      editConfig((c) => { c.caseStyle = id; });
+      refreshPage();
+      await sleep(2000); await capture(path.join(SCREENSHOTS, `style-${id}.png`), W);
+    }
+    editConfig((c) => { c.caseStyle = 'covers'; });
+
     // The setup guide: choosing where games come from, then one of the arrow-pointing tour steps.
     editConfig((c) => { c.arrange = 'platform'; c.favourites = []; });
     await js(`document.documentElement.dataset.theme = 'walnut'`);
@@ -487,7 +516,7 @@ function screenshotTour() {
 function withPrefs(lib) {
   const c = readConfig();
   return { ...lib, onboarded: !!c.onboarded, favourites: c.favourites || [], plays: c.plays || {}, arrange: c.arrange || 'platform',
-    genreOverride: c.genre || {}, theme: c.theme || 'walnut', hoverSound: c.hoverSound || 'shelf' };
+    genreOverride: c.genre || {}, theme: c.theme || 'walnut', hoverSound: c.hoverSound || 'shelf', caseStyle: c.caseStyle || 'covers' };
 }
 ipcMain.handle('get-library', async () => withPrefs(initialScanDone ? library : await rescan()));
 
@@ -504,13 +533,22 @@ const hoverItems = () => {
   return HOVER_SOUNDS.map(([id, label]) => ({ label, type: 'radio', checked: cur === id, click: () => setHoverSound(id) }));
 };
 ipcMain.on('hover-menu', () => Menu.buildFromTemplate(hoverItems()).popup({ window: win }));
+const CASE_STYLES = [['covers', 'Covers facing out'], ['spines', 'Spines (cases side by side)'], ['carts', 'Cartridges']];
+function setCaseStyle(id) { editConfig((c) => { c.caseStyle = id; }); refreshPage(); }
+const caseStyleItems = () => {
+  const cur = readConfig().caseStyle || 'covers';
+  return CASE_STYLES.map(([id, label]) => ({ label, type: 'radio', checked: cur === id, click: () => setCaseStyle(id) }));
+};
 const THEMES = [['walnut', 'Walnut'], ['oak', 'Oak'], ['midnight', 'Midnight'], ['neon', 'Neon'], ['glass', 'Glass']];
 function setTheme(id) { editConfig((c) => { c.theme = id; }); refreshPage(); }
 const themeItems = () => {
   const cur = readConfig().theme || 'walnut';
   return THEMES.map(([id, label]) => ({ label, type: 'radio', checked: cur === id, click: () => setTheme(id) }));
 };
-ipcMain.on('theme-menu', () => Menu.buildFromTemplate(themeItems()).popup({ window: win }));
+ipcMain.on('theme-menu', () => Menu.buildFromTemplate([
+  { label: 'Show games as', enabled: false }, ...caseStyleItems(), { type: 'separator' },
+  { label: 'Theme', enabled: false }, ...themeItems(),
+]).popup({ window: win }));
 const refreshPage = () => { if (win && !win.isDestroyed()) win.webContents.send('library-changed'); };
 function toggleFavourite(key) {
   editConfig((c) => {
@@ -832,6 +870,7 @@ ipcMain.on('shelf-menu', () => {
     { label: 'Refresh games', enabled: !DEMO, click: () => rescan() },
     { label: 'Hide shelf (show desktop files)', click: hideShelf },
     { label: 'Arrange shelves by', submenu: arrangeItems() },
+    { label: 'Show games as', submenu: caseStyleItems() },
     { label: 'Theme', submenu: themeItems() },
     { label: 'Hover sound', submenu: hoverItems() },
     ...settingsItems(),
