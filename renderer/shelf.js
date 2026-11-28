@@ -111,7 +111,10 @@
     const rows = [];
     let cur = { segs: [], used: 0 };
     const flush = () => { if (cur.segs.length) rows.push(cur); cur = { segs: [], used: 0 }; };
+    let prevTop = false;
     for (const grp of gs) {
+      if (prevTop && !grp.top) flush(); // Favourites and Recently Played have a shelf of their own
+      prevTop = !!grp.top;
       const games = [...grp.games];
       minW = labelW(grp.name);
       let first = true;
@@ -144,9 +147,9 @@
     const pool = filter === 'All' ? lib.games : lib.games.filter((g) => g.shelf === filter);
     const byName = (a, b) => a.name.localeCompare(b.name);
     const favs = (lib.favourites || []).map((k) => pool.find((g) => g.key === k)).filter(Boolean);
-    if (favs.length) out.push({ name: 'Favourites', games: favs });
+    if (favs.length) out.push({ name: 'Favourites', games: favs, top: true });
     const recent = store.get().map((k) => pool.find((g) => g.key === k)).filter(Boolean);
-    if (filter === 'All' && recent.length && mode !== 'played') out.push({ name: 'Recently Played', games: recent });
+    if (filter === 'All' && recent.length && mode !== 'played') out.push({ name: 'Recently Played', games: recent, top: true });
 
     if (mode === 'genre') {
       const by = new Map();
