@@ -1171,3 +1171,21 @@ html[data-theme="store"] .welcome.out .sh-lamp { opacity: 0; transition: opacity
   .sh-sign, .sh-strap { animation: none; opacity: 1; }
   html[data-theme="store"] .welcome.out { opacity: 0; transition: opacity .4s; }
 }
+
+/* closing up (refresh / close store): the shutter is pulled back down over the shelf */
+.welcome.closing { animation: welcomeBack .6s var(--ease) both; }
+@keyframes welcomeBack { from { opacity: 0; transform: scale(1.06); filter: blur(6px); } }
+html[data-theme="store"] .welcome.closing { animation: none; }
+html[data-theme="store"] .welcome.closing .sh-door { animation: shutterDown 1.3s cubic-bezier(.5, 0, .9, .6) both; }
+html[data-theme="store"] .welcome.closing .w-inner { animation: noteDown 1.3s cubic-bezier(.5, 0, .9, .6) both; }
+html[data-theme="store"] .welcome.closing .sh-fascia, html[data-theme="store"] .welcome.closing .sh-street,
+html[data-theme="store"] .welcome.closing .sh-lamp { animation: shFade .5s both; }
+html[data-theme="store"] .welcome.closing .sh-lock { animation: shFade .25s 1.72s both; }
+@keyframes shutterDown { 0% { transform: translateY(-101%); } 88% { transform: translateY(0); } 94% { transform: translateY(-1.2%); } 100% { transform: none; } }
+@keyframes noteDown { 0% { translate: -50% calc(-50% - 76vh); } 88% { translate: -50% -50%; } 94% { translate: -50% calc(-50% - .9vh); } 100% { translate: -50% -50%; } }
+@keyframes shFade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme="store"] .welcome.closing { animation: welcomeBack .4s both; }
+  html[data-theme="store"] .welcome.closing * { animation: none !important; }
+}
+html[data-theme="store"] .welcome.closing .w-hello, html[data-theme="store"] .welcome.closing .w-sub { animation: none; } /* already written on the note */

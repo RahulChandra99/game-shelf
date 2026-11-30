@@ -259,7 +259,7 @@ function updateTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: visible ? 'Bring shelf to front' : 'Show Game Shelf', click: () => (visible ? peek() : showShelf()) },
     { label: 'Hide shelf (show desktop files)', enabled: !!visible, click: hideShelf },
-    { label: 'Refresh games', enabled: !DEMO, click: () => rescan() },
+    { label: 'Refresh games', click: () => refreshStore() },
     ...settingsItems(),
   ]));
 }
@@ -368,6 +368,22 @@ function selfTest() {
     await hoverCases(5);
     win.webContents.sendInputEvent({ type: 'mouseMove', x: 5, y: 5 });
     state.hover = await js(`({ audio: window.sfx.state, played: window.sfx.played })`);
+    if (process.env.GAME_SHELF_SELFTEST_STORE) {
+      // Refresh games: the shutter comes down, the library is rescanned, then it rolls back up.
+      refreshStore();
+      await sleep(1000); await capture(SELFTEST.replace(/\.png$/i, '-refresh-closing.png'));
+      await sleep(1300);
+      state.refresh = { closed: await js(`!!document.querySelector('#welcome.closing')`), note: await js(`document.querySelector('#wHello').textContent + ' / ' + document.querySelector('#wSub').textContent`) };
+      await capture(SELFTEST.replace(/\.png$/i, '-refresh-closed.png'));
+      await sleep(4500);
+      state.refresh.reopened = await js(`!document.querySelector('#welcome') && document.querySelectorAll('.case').length`);
+      // Close store: the shutter comes down and the app quits on its own.
+      const t0 = Date.now();
+      app.once('before-quit', () => console.log('STORE closed after', Date.now() - t0, 'ms', JSON.stringify(state.refresh)));
+      closeStore();
+      await sleep(2200); await capture(SELFTEST.replace(/\.png$/i, '-store-closed.png'));
+      return;
+    }
     const openKey = process.env.GAME_SHELF_SELFTEST_OPEN;
     if (openKey) {
       await js(`[...document.querySelectorAll('.case')].find((c) => c.dataset.key === ${JSON.stringify(openKey)})?.click()`, true);
@@ -992,15 +1008,31 @@ ipcMain.on('game-menu', (_e, key) => {
   ]).popup({ window: win });
 });
 
+// Refresh and close play out on the shelf: the shutter comes down, then goes back up (or stays down).
+function refreshStore() {
+  if (!alive() || !win.isVisible()) { rescan(); return; }
+  peek();
+  win.webContents.send('store-refresh');
+}
+function closeStore() {
+  if (!alive() || !win.isVisible()) { quit(); return; }
+  win.webContents.send('store-close');
+  setTimeout(quit, 5000); // in case the page never answers
+}
+ipcMain.handle('refresh-library', async () => withPrefs(await rescan()));
+ipcMain.on('quit-app', () => quit());
+
 ipcMain.on('shelf-menu', () => {
+  const shop = (readConfig().theme || 'store') === 'store';
   Menu.buildFromTemplate([
-    { label: 'Refresh games', enabled: !DEMO, click: () => rescan() },
+    { label: 'Refresh games', click: () => refreshStore() },
     { label: 'Hide shelf (show desktop files)', click: hideShelf },
     { label: 'Arrange shelves by', submenu: arrangeItems() },
     { label: 'Show games as', submenu: caseStyleItems() },
     { label: 'Theme', submenu: themeItems() },
     { label: 'Hover sound', submenu: hoverItems() },
-    ...settingsItems(),
+    ...settingsItems().filter((i) => i.click !== quit),
+    { label: shop ? 'Close store' : 'Close Game Shelf', click: () => closeStore() },
   ]).popup({ window: win });
 });
 

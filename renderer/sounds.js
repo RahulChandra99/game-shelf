@@ -215,6 +215,24 @@
       tone(up + len, { freq: 62, freqEnd: 44, dur: 0.32, gain: 0.2 }); // clunk into the box
       burst(up + len, { dur: 0.22, type: 'lowpass', freq: 320, gain: 0.22 });
     },
+    // Closing up: the shutter pulled down, slats clacking faster, a bang on the ground, then the padlock.
+    shutterDown() {
+      const t = ctx.currentTime + 0.02, len = 1.3;
+      burst(t, { dur: 0.14, type: 'lowpass', freq: 380, gain: 0.2 }); // the tug
+      burst(t, { dur: len, type: 'lowpass', freq: 200, freqEnd: 280, q: 0.6, gain: 0.12, attack: 0.1 }); // rumble
+      for (let x = 0.03; x < 1; x += 0.0) {
+        const at = t + x * len;
+        burst(at, { dur: 0.026, type: 'bandpass', freq: rand(1700, 3200), q: 3, gain: rand(0.04, 0.07) });
+        tone(at, { freq: rand(150, 210), dur: 0.035, gain: 0.03 });
+        x += 0.012 + 0.035 * (1 - x) * (1 - x);
+      }
+      const hit = t + len;
+      tone(hit, { freq: 70, freqEnd: 40, dur: 0.38, gain: 0.26 }); // the bottom bar hits the ground
+      burst(hit, { dur: 0.3, type: 'lowpass', freq: 520, gain: 0.3 });
+      burst(hit + 0.02, { dur: 0.5, type: 'bandpass', freq: 1400, q: 4, gain: 0.04, attack: 0.01 }); // steel ringing
+      click(hit + 0.42, 0.45, 3000); // padlock on
+      click(hit + 0.5, 0.55, 3800);
+    },
     // The shelves filling: every case landing on the board as it drops in.
     // drops: [{ delay (seconds from now), pan (-1 … 1) }], one per case.
     shelfIn(drops = []) {

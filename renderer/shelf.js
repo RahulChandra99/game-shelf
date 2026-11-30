@@ -1,4 +1,4 @@
-(() => {
+﻿(() => {
   const ACCENT = {
     'Favourites': '#ff5d8f',
     'Recently Played': '#f5c542',
@@ -808,8 +808,56 @@
     renderChips(); render();
     firstDrawn = true;
     if (window.gameShelfGuide) window.gameShelfGuide.boot(lib);
-    setTimeout(() => w.remove(), rolling ? 2300 : 900);
+    setTimeout(() => { if (w.classList.contains('out')) w.remove(); }, rolling ? 2300 : 900);
   }
+
+  // ---------- closing up: the shutter comes back down (refresh, close store) ----------
+  let shutting = false;
+  const welcome = $('#welcome'), wq = (sel) => welcome.querySelector(sel); // kept after it leaves the page
+  async function shutterDown(hello, sub) {
+    const w = welcome;
+    wq('#wHello').textContent = hello;
+    wq('#wSub').textContent = sub;
+    w.classList.remove('out');
+    w.classList.add('closing');
+    if (!w.isConnected) document.body.appendChild(w);
+    const store = document.documentElement.dataset.theme === 'store' && !reduceMotion();
+    if (store) { if (sfx.shutterDown) sfx.shutterDown(); } else sfx.welcome();
+    await wait(store ? 1900 : reduceMotion() ? 400 : 800);
+  }
+  async function shutterUp() {
+    const w = welcome;
+    const rolling = document.documentElement.dataset.theme === 'store' && !reduceMotion();
+    w.classList.remove('closing');
+    void w.offsetWidth; // start the opening from the closed shutter
+    w.classList.add('out');
+    if (rolling) { sfx.shutter(); await wait(550); }
+    firstRender = true;
+    renderChips(); render();
+    setTimeout(() => { if (w.classList.contains('out')) w.remove(); }, rolling ? 2300 : 900);
+  }
+  async function refreshStore() {
+    if (shutting || !firstDrawn) return;
+    shutting = true;
+    try {
+      await shutterDown('Restocking…', 'Checking for new games');
+      const before = lib.games.length;
+      try { lib = await api.refreshLibrary(); } catch (e) { toast(`Couldn't read your games: ${e.message || e}`); }
+      await syncArrange();
+      const n = lib.games.length, d = n - before;
+      wq('#wSub').textContent = `${n} game${n === 1 ? '' : 's'} on the shelf${d > 0 ? ` · ${d} new` : d < 0 ? ` · ${-d} gone` : ''}`;
+      await wait(900);
+      await shutterUp();
+    } finally { shutting = false; }
+  }
+  async function closeStore() {
+    if (shutting) return;
+    shutting = true;
+    await shutterDown('Closed', 'See you next time');
+    await wait(500);
+    api.quit();
+  }
+  if (api.onStoreRefresh) { api.onStoreRefresh(refreshStore); api.onStoreClose(closeStore); }
 
   clock(); setInterval(clock, 10000);
   dust();

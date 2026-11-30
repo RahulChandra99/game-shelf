@@ -181,7 +181,7 @@ read or change anything on your PC.
 | Palette button (top right) | Show games as covers, a display stand, spines or cartridges; pick one of nine themes |
 | Right-click the speaker button | Choose the hover sound (each one plays as you pick it) |
 | Right-click a game → **Genre** | Put it on a different genre shelf |
-| Right-click empty space | Refresh, hide the shelf, arrange shelves, choose a monitor, settings, quit |
+| Right-click empty space | Refresh, hide the shelf, arrange shelves, choose a monitor, settings, close the store |
 | Start typing | Search your games (`Esc` clears) |
 | `Ctrl+Alt+G` | Bring the shelf in front of everything; click away and it drops back |
 | Speaker button (top right) | Sounds on / off |
@@ -191,7 +191,7 @@ The tray icon (next to the clock) has the same menu. Click it to bring the shelf
 
 ### Closing it
 
-Right-click the tray icon (or empty space on the shelf) → **Quit Game Shelf**. Closing the window
+Right-click empty space on the shelf → **Close store** (the shutter comes down, then the app quits), or right-click the tray icon → **Quit Game Shelf**. Closing the window
 with `Alt+F4` only hides it; it keeps running in the tray.
 
 ## Where your games come from
@@ -206,7 +206,7 @@ with `Alt+F4` only hides it; it keeps running in the tray.
    - **Xbox / Game Pass:** games in `XboxGames` folders (DLC packs are skipped)
 
 New shortcuts show up within a couple of seconds. Launcher installs are picked up at start-up, every
-10 minutes, and when you choose **Refresh games**. Shortcuts whose game files are gone are left off;
+10 minutes, and when you choose **Refresh games** (in the store theme the shutter comes down while it restocks, then rolls back up). Shortcuts whose game files are gone are left off;
 games on a drive that's just unplugged stay on the shelf.
 
 Shelves: **Steam**, **Epic Games**, **Ubisoft Connect**, **Xbox**, **PC** (plain `.exe` shortcuts) and
